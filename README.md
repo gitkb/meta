@@ -502,6 +502,12 @@ See [docs/mcp_server.md](docs/mcp_server.md) for full documentation.
 
 ### Agent Skills
 
+<p align="center">
+  <img src="docs/assets/demo-agent.gif" width="820" alt="A Claude Code session in a 43-repo meta workspace: asked to rename a field used in four repos, the agent loads the meta-worktree skill, plans a worktree set of just those four repos, asks, and on Yes creates the set with meta git worktree create, makes and commits the change there, and leaves the primary checkout on main">
+</p>
+
+A real session, with the waiting cut out ([how it was recorded](docs/demo/README.md)). The agent was asked only to rename a field; the skills below and one line in the workspace's `AGENTS.md` ("make every change in a meta worktree set") did the rest.
+
 ```bash
 meta init skills
 ```

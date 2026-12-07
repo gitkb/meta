@@ -218,6 +218,17 @@ build() {
 	printf '/%s/\n' services clients infra libs docs handbook >"$work/.gitignore"
 	printf '/.worktrees/\n' >>"$work/.gitignore"
 	printf '# acme\n\nThe acme workspace: every acme repo, as one graph.\n' >"$work/README.md"
+	cat >"$work/AGENTS.md" <<'EOF'
+# acme workspace
+
+A meta workspace: `meta -r project list` shows every repo.
+
+- The checkout you start in stays on `main`. Make every change in a meta
+  worktree set that holds only the repos the change touches; the
+  `meta-worktree` skill says how.
+- Name the set, and so its branch, for the change.
+EOF
+	echo '@AGENTS.md' >"$work/CLAUDE.md"
 	commit_and_publish "$work" "$remotes/acme.git" "chore: start the acme workspace"
 	count=$((count + 1))
 

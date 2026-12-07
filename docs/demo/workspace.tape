@@ -18,7 +18,7 @@ Set Framerate 24
 Set WaitTimeout 90s
 
 Hide
-Type "F=$PWD/scripts/demo-fixture.sh && $F /tmp/acme >/dev/null && cd /tmp/acme && clear" Enter
+Type `F=$PWD/scripts/demo-fixture.sh && "$F" /tmp/acme >/dev/null && cd /tmp/acme && clear` Enter
 Wait
 Show
 
@@ -37,7 +37,7 @@ Wait
 Sleep 3s
 
 Hide
-Type "$F work /tmp/acme >/dev/null; clear" Enter
+Type `"$F" work /tmp/acme >/dev/null; clear` Enter
 Sleep 6s
 Show
 Type "# Any git command, across the repos a tag selects" Enter
@@ -47,7 +47,7 @@ Wait
 Sleep 4s
 
 Hide
-Type "$F teammate /tmp/acme >/dev/null; clear" Enter
+Type `"$F" teammate /tmp/acme >/dev/null; clear` Enter
 Sleep 6s
 Show
 Type "# A teammate added a service: pull, then clone what is new" Enter

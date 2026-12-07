@@ -35,7 +35,7 @@ Set WaitTimeout 90s
 # servers, and permission prompts answered by auto mode. CLAUDE_BIN names
 # another claude binary to run.
 Hide
-Type "F=$PWD/scripts/demo-fixture.sh && $F /tmp/acme >/dev/null && cd /tmp/acme && meta -r git clone remotes/acme.git >/dev/null 2>&1 && cd acme && clear" Enter
+Type `F=$PWD/scripts/demo-fixture.sh && "$F" /tmp/acme >/dev/null && cd /tmp/acme && meta -r git clone remotes/acme.git >/dev/null 2>&1 && cd acme && clear` Enter
 Wait
 Type `claude() { command "${CLAUDE_BIN:-claude}" --setting-sources project --strict-mcp-config --permission-mode auto "$@"; }; clear` Enter
 Sleep 1s

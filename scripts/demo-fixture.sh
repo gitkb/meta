@@ -27,6 +27,10 @@ esac
 dir=${1:-/tmp/acme}
 marker=.meta-demo-fixture
 
+# git works on the repos this script names, whatever repo the caller's
+# environment selects
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_PREFIX
+
 # The same commits every run, whoever runs it: no user config, fixed author and dates
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME="Acme Dev" GIT_AUTHOR_EMAIL=dev@acme.example
@@ -64,6 +68,13 @@ deps_of() {
 	clients/admin | clients/desktop) echo "design-system" ;;
 	libs/http | libs/auth-client) echo "core" ;;
 	esac
+}
+
+# yaml_str VALUE: VALUE as a double-quoted YAML string, so a path with a
+# `#`, a `: ` or a quote in it stays one value
+yaml_str() {
+	local value=${1//\\/\\\\}
+	printf '"%s"' "${value//\"/\\\"}"
 }
 
 # commit_and_publish WORK REMOTE MESSAGE: commit all of WORK, make REMOTE a bare copy
@@ -151,7 +162,7 @@ group_config() {
 		tags=$(tags_of "$group" "$name")
 		deps=$(deps_of "$group" "$name")
 		echo "  $name:"
-		echo "    repo: $remotes/$group/$name.git"
+		echo "    repo: $(yaml_str "$remotes/$group/$name.git")"
 		echo "    tags: [$tags]"
 		[ -z "$deps" ] || echo "    depends_on: [$deps]"
 	done
@@ -206,12 +217,12 @@ build() {
 		echo "projects:"
 		for group in services clients infra libs; do
 			echo "  $group:"
-			echo "    repo: $remotes/$group.git"
+			echo "    repo: $(yaml_str "$remotes/$group.git")"
 			echo "    meta: true"
 		done
 		for name in docs handbook; do
 			echo "  $name:"
-			echo "    repo: $remotes/$name.git"
+			echo "    repo: $(yaml_str "$remotes/$name.git")"
 			echo "    tags: [docs]"
 		done
 	} >"$work/.meta.yaml"
@@ -233,7 +244,7 @@ EOF
 	count=$((count + 1))
 
 	echo "Built $count repos in $remotes"
-	echo "Try: cd $dir && meta -r git clone remotes/acme.git"
+	printf 'Try: cd %q && meta -r git clone remotes/acme.git\n' "$dir"
 }
 
 work() {
@@ -264,7 +275,7 @@ teammate() {
 	fi
 	{
 		echo "  reports:"
-		echo "    repo: $remotes/services/reports.git"
+		echo "    repo: $(yaml_str "$remotes/services/reports.git")"
 		echo "    tags: [$(tags_of services reports)]"
 	} >>"$tmp/services/.meta.yaml"
 	echo "/reports/" >>"$tmp/services/.gitignore"

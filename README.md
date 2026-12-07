@@ -12,7 +12,8 @@ Most multi-repo tools solve the *cloning* problem. Meta solves the *working* pro
   <img src="docs/assets/demo-workspace.gif" width="820" alt="meta clones a 43-repo workspace with one command, lists its nested repo graph, runs git status across the repos a tag selects, clones a repo a teammate added, and starts a branch in every Rust service">
 </p>
 
-**Above:** one command clones a 43-repo workspace, then git runs across it. 
+**Above:** one command clones a 43-repo workspace, then git runs across it.
+
 **Below:** a coding agent, asked only to rename a field used in four repos, makes the change in a worktree set of just those four. It is a real session with the waiting cut out ([how it was recorded](docs/demo/README.md)); the [agent skills](#agent-skills) and one line in the workspace's `AGENTS.md` ("make every change in a meta worktree set") did the rest.
 
 <p align="center">

@@ -6,6 +6,10 @@
 
 **Meta makes multi-repo architectures feel like monorepos** — without the downsides of monorepos. Keep your repositories independent (their own git history, CI, ownership boundaries), but operate on them as a cohesive unit.
 
+<p align="center">
+  <img src="docs/assets/demo-workspace.gif" width="820" alt="meta clones a 43-repo workspace with one command, lists its nested repo graph, runs git status across the repos a tag selects, clones a repo a teammate added, and starts a branch in every Rust service">
+</p>
+
 Most multi-repo tools solve the *cloning* problem. Meta solves the *working* problem. A meta config file (`.meta.yaml`) declares your repos. Everything else flows from that: clone them all at once, run any command across them, query their state, understand their dependency graph — and let AI agents do it autonomously.
 
 ---
@@ -78,6 +82,14 @@ Most multi-repo tools solve the *cloning* problem. Meta solves the *working* pro
    ```bash
    meta git add -A && meta git commit -m "wip: before refactor"
    meta --dry-run exec -- <command>  # preview before running
+   ```
+
+5. **Try all of this on a workspace that isn't yours.** The recording above runs on a fictional 43-repo workspace of local git repos; [`scripts/demo-fixture.sh`](scripts/demo-fixture.sh) builds the same one for you, with nothing fetched or published:
+
+   ```bash
+   scripts/demo-fixture.sh              # builds /tmp/acme/remotes
+   cd /tmp/acme && meta -r git clone remotes/acme.git && cd acme
+   meta -r project list
    ```
 
 `meta --help` lists every command, the ones plugins add included; `meta help <command>` (`meta help git worktree create`) shows one.

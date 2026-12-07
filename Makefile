@@ -103,4 +103,10 @@ uninstall:
 	done
 	@$(call remove_old_copies,$$HOME/.meta/plugins,$(CARGO_BIN))
 
-.PHONY: build-all install install-all uninstall clean install-hooks build run test bats release
+# Render the README recording docs/assets/demo-workspace.gif from its tape.
+# The tape builds the fictional workspace itself (scripts/demo-fixture.sh, in
+# /tmp/acme). Needs vhs, and the meta to record on PATH
+demo:
+	vhs docs/demo/workspace.tape
+
+.PHONY: build-all install install-all uninstall clean install-hooks build run test bats release demo

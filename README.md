@@ -10,6 +10,12 @@
   <img src="docs/assets/demo-workspace.gif" width="820" alt="meta clones a 43-repo workspace with one command, lists its nested repo graph, runs git status across the repos a tag selects, clones a repo a teammate added, and starts a branch in every Rust service">
 </p>
 
+<p align="center">
+  <img src="docs/assets/demo-agent.gif" width="820" alt="A Claude Code session in a 43-repo meta workspace: asked to rename a field used in four repos, the agent loads the meta-worktree skill, plans a worktree set of just those four repos, asks, and on Yes creates the set with meta git worktree create, makes and commits the change there, and leaves the primary checkout on main">
+</p>
+
+**Top:** one command clones a 43-repo workspace, then git runs across it. **Bottom:** a coding agent, asked only to rename a field used in four repos, makes the change in a worktree set of just those four. It is a real session with the waiting cut out ([how it was recorded](docs/demo/README.md)); the [agent skills](#agent-skills) and one line in the workspace's `AGENTS.md` ("make every change in a meta worktree set") did the rest.
+
 Most multi-repo tools solve the *cloning* problem. Meta solves the *working* problem. A meta config file (`.meta.yaml`) declares your repos. Everything else flows from that: clone them all at once, run any command across them, query their state, understand their dependency graph — and let AI agents do it autonomously.
 
 ---
@@ -501,12 +507,6 @@ Meta is designed for AI agents from day one. Three integration points:
 See [docs/mcp_server.md](docs/mcp_server.md) for full documentation.
 
 ### Agent Skills
-
-<p align="center">
-  <img src="docs/assets/demo-agent.gif" width="820" alt="A Claude Code session in a 43-repo meta workspace: asked to rename a field used in four repos, the agent loads the meta-worktree skill, plans a worktree set of just those four repos, asks, and on Yes creates the set with meta git worktree create, makes and commits the change there, and leaves the primary checkout on main">
-</p>
-
-A real session, with the waiting cut out ([how it was recorded](docs/demo/README.md)). The agent was asked only to rename a field; the skills below and one line in the workspace's `AGENTS.md` ("make every change in a meta worktree set") did the rest.
 
 ```bash
 meta init skills

@@ -1,0 +1,49 @@
+{
+  "name": "Temporary public runner admission test",
+  "on": {
+    "pull_request": {
+      "types": [
+        "opened",
+        "synchronize",
+        "reopened"
+      ]
+    }
+  },
+  "permissions": {},
+  "jobs": {
+    "local_mac": {
+      "name": "Public Mac request must remain unassigned",
+      "runs-on": [
+        "self-hosted",
+        "macOS",
+        "ARM64"
+      ],
+      "timeout-minutes": 1,
+      "steps": [
+        {
+          "run": "echo runner-admission-negative-test-marker"
+        }
+      ]
+    },
+    "blacksmith": {
+      "name": "Public Blacksmith request must remain unassigned",
+      "runs-on": "blacksmith-2vcpu-ubuntu-2404",
+      "timeout-minutes": 1,
+      "steps": [
+        {
+          "run": "echo runner-admission-negative-test-marker"
+        }
+      ]
+    },
+    "runson": {
+      "name": "Public RunsOn request must remain unassigned",
+      "runs-on": "runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m8a+m8i-flex/image=ubuntu24-full-x64",
+      "timeout-minutes": 1,
+      "steps": [
+        {
+          "run": "echo runner-admission-negative-test-marker"
+        }
+      ]
+    }
+  }
+}

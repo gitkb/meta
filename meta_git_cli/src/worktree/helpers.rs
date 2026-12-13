@@ -175,7 +175,7 @@ pub fn resolve_from_pr(from_pr: &str) -> Result<(String, String)> {
 /// applied (an origin of `gh:repo` may be GitHub's `org/repo`). A repo
 /// without `origin`, or not cloned, is no match.
 pub fn repo_matches_spec(repo_path: &Path, spec: &str) -> bool {
-    meta_core::git::run(repo_path, ["remote", "get-url", "origin"])
+    meta_git::git::run(repo_path, ["remote", "get-url", "origin"])
         .ok()
         .and_then(|url| meta_plugin::RepoUrl::from(url).owner_repo())
         .is_some_and(|owner_repo| owner_repo.eq_ignore_ascii_case(spec))
@@ -190,7 +190,7 @@ pub fn repo_matches_spec(repo_path: &Path, spec: &str) -> bool {
 /// that isn't a repository of its own (or one git can't use: it has no
 /// status to keep the folder out of), needs nothing.
 pub fn exclude_worktrees(owner: &Path, worktree_root: &Path) -> Result<()> {
-    let Ok(Some(git_dir)) = meta_core::gitdir::common_dir(owner) else {
+    let Ok(Some(git_dir)) = meta_git::gitdir::common_dir(owner) else {
         return Ok(());
     };
     let plain = |rel: &Path| {

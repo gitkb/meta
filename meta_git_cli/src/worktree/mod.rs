@@ -10,7 +10,7 @@ pub mod origin;
 pub mod plan;
 pub mod safety;
 pub mod scan;
-pub mod ttl;
+pub use meta_git::ttl;
 pub mod types;
 pub mod workspace;
 

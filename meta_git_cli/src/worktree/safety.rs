@@ -8,9 +8,9 @@ use meta_plugin::display::{escape, escape_path, program_output};
 use std::path::{Path, PathBuf};
 
 use super::git_ops::remove_worktree_repos;
-use meta_core::git::{git, unpushed};
-use meta_core::gitdir;
-use meta_core::set_record::{self as record, SetRecord};
+use meta_git::git::{git, unpushed};
+use meta_git::gitdir;
+use meta_git::set_record::{self as record, SetRecord};
 
 /// A linked worktree checkout inside a set, the git directory of the
 /// repository it belongs to (where `git worktree remove` runs), and meta's
@@ -440,13 +440,13 @@ fn scan(
 /// asked: what the tracking refs of configured remotes have counts, as of
 /// the last fetch, and tags and other refs count as held.
 pub fn repo_holds(repo: &Path, ask: Option<&unpushed::Asked>) -> Result<Vec<String>> {
-    let born = meta_core::git::lookup(repo, ["rev-parse", "--verify", "--quiet", "HEAD"])?;
+    let born = meta_git::git::lookup(repo, ["rev-parse", "--verify", "--quiet", "HEAD"])?;
     let mut found = match born {
         Some(_) => unsaved_work(repo, &[], None)?.0,
         // nothing committed on its branch yet: every file in it is the only copy
         None => {
             let status = ["status", "--porcelain", "--untracked-files=all"];
-            match meta_core::git::run(repo, status)?.lines().count() {
+            match meta_git::git::run(repo, status)?.lines().count() {
                 0 => vec!["a branch with no commits yet".to_string()],
                 n => vec![format!(
                     "a branch with no commits yet, and {}",
@@ -496,16 +496,13 @@ pub fn repo_holds(repo: &Path, ask: Option<&unpushed::Asked>) -> Result<Vec<Stri
             )),
         }
     }
-    match meta_core::git::run(repo, ["stash", "list"])?
-        .lines()
-        .count()
-    {
+    match meta_git::git::run(repo, ["stash", "list"])?.lines().count() {
         0 => {}
         1 => found.push("1 stash".to_string()),
         n => found.push(format!("{n} stashes")),
     }
     // (`-z` needs git 2.36)
-    let listed = meta_core::git::run(repo, ["worktree", "list", "--porcelain"])?;
+    let listed = meta_git::git::run(repo, ["worktree", "list", "--porcelain"])?;
     let worktrees: Vec<&str> = listed
         .lines()
         .filter_map(|line| line.strip_prefix("worktree "))
@@ -525,7 +522,7 @@ pub fn repo_holds(repo: &Path, ask: Option<&unpushed::Asked>) -> Result<Vec<Stri
 /// `target/`), which no remote has either: "ignored files: .env, target/",
 /// or None when there are none. An ignored folder is named once.
 pub fn repo_ignored(repo: &Path) -> Result<Option<String>> {
-    let listed = meta_core::git::run(
+    let listed = meta_git::git::run(
         repo,
         [
             "ls-files",

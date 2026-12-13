@@ -309,11 +309,36 @@ You can mix simple and extended formats in the same file.
 |----------|--------|
 | `META_DATA_DIR` | meta's own folder, `~/.meta` by default: installed plugins, the registry config |
 | `META_WORKTREES` | Where worktree sets go, instead of `worktrees_dir` or `.worktrees` |
+| `META_PROJECT_INVENTORY` | Set to `1` for [linked Git membership](#linked-git-membership) in a full JSON project listing |
 | `META_PLATFORM` | The platform `meta plugin install` downloads for (`linux-x64`, `darwin-arm64`, ...) |
 | `RUST_LOG` | Debug logging on stderr: `RUST_LOG=debug meta git status` |
 | `GIT_EDITOR`, `VISUAL`, `EDITOR` | The editor `meta git commit --edit` opens (the one git would, `core.editor` included) |
 | `NO_COLOR`, `CLICOLOR`, `CLICOLOR_FORCE` | Colour off, off (`0`), or on even into a pipe (`1`); see [Advanced Usage](docs/advanced_usage.md#colour) |
 | `VERSION`, `INSTALL_DIR`, `META_DOWNLOAD_URL` | For the install scripts: the release (default `latest`), the target folder (`~/.local/bin`; `%USERPROFILE%\.meta\bin` on Windows), a mirror of `https://github.com/gitkb/meta/releases` |
+
+### Linked Git membership
+
+To read a linked set and its primary project declarations in one command, run
+this in the set without a depth limit, field filter or custom config.
+
+```sh
+META_PROJECT_INVENTORY=1 meta -A --json project list
+```
+
+The first result retains its usual `data.worktree` context. Its additional
+`data.inventory` object has `version` 1. An `observed` status includes
+`canonical_root`, the primary workspace's project paths in `projects`
+(starting with `.`), and a `set` containing `name`, `root` and `repos`.
+Each realized checkout has an `alias` and `path`. The scan uses the same
+Git link validation and traversal budget as strict metadata-only listing.
+It omits branch, dirty state, set records and source repository paths.
+The enclosing project list still describes the manifests visible in the set.
+
+Check both the outer result and the inventory status. If discovery fails
+or a different provider owns the set, the inventory has status `unavailable`
+and no members. An absent inventory gives no coverage guarantee. It is
+omitted outside a set, without opt-in, or on versions without this extension.
+The scan reads live files and does not lock the workspace across reads.
 
 ### Nested Meta Repos
 

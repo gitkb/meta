@@ -1,13 +1,14 @@
 //! The members of a worktree set, as its folders show them: the checkouts
 //! git's linked-worktree layout and meta-git's records prove are the set's.
-//! meta-git's own scan, the authority for what a set holds (meta's members
-//! of a set are advisory).
+//! The strict scanner in meta_git is also used by the opt-in host inventory.
+//! Folder membership alone is advisory.
 
-use anyhow::{Context, Result};
-use meta_core::gitdir;
-use meta_plugin::display::{escape, escape_lines, escape_path};
-use serde::Serialize;
-use std::path::{Path, PathBuf};
+use anyhow::Result;
+use meta_git::gitdir;
+pub use meta_git::inventory::{discover_worktree_members_strict, WorktreeMemberInfo};
+use meta_git::inventory::{source_repo, ScannedDirs};
+use meta_plugin::display::{escape_lines, escape_path};
+use std::path::Path;
 
 /// Whether a checkout meta made for a set (a linked worktree with meta's
 /// record, readable or not, or one whose git directory can't be found) may
@@ -37,7 +38,7 @@ pub fn holds_meta_checkout(dir: &Path) -> bool {
             // worktrees_dir puts them) is no sign that `dir` is a set
             // (a record that can't be read says nothing, and is checked below)
             Ok(_)
-                if meta_core::set_record::member(entry.path())
+                if meta_git::set_record::member(entry.path())
                     .ok()
                     .flatten()
                     .is_some_and(|(_, record)| {
@@ -61,7 +62,7 @@ pub fn holds_meta_checkout(dir: &Path) -> bool {
                         !admin.is_dir()
                             || !matches!(
                                 admin
-                                    .join(meta_core::set_record::RECORD_FILE)
+                                    .join(meta_git::set_record::RECORD_FILE)
                                     .symlink_metadata(),
                                 Err(e) if e.kind() == std::io::ErrorKind::NotFound
                             )
@@ -266,171 +267,11 @@ fn add_member(
     Ok(())
 }
 
-/// Realized membership without branch, dirty-state or ahead/behind probes.
-/// This uses the same strict bounded traversal and Git backlink validation as
-/// recursive status, but never launches Git. Consumers can observe Git once.
-#[derive(Debug, Clone, Serialize)]
-pub struct WorktreeMemberInfo {
-    pub alias: String,
-    pub path: PathBuf,
-    pub source_path: PathBuf,
-}
-
-/// The set, resolved, that meta-git's record says the checkout at `dir` was
-/// made for; `None` without a record, or when the set is gone.
-fn recorded_set(dir: &Path) -> Result<Option<PathBuf>> {
-    Ok(meta_core::set_record::member(dir)?.and_then(|(_, record)| record.set.canonicalize().ok()))
-}
-
-/// Which checkouts in a set are its members. `.git` and a nested
-/// `.worktrees` hold none. Under another hidden directory, only a checkout
-/// meta's record says it made for this set counts: a project may live at
-/// `.deps/x`, but a tool's own worktrees (`.claude/worktrees/x`) are not the
-/// set's.
-struct ScannedDirs {
-    set: PathBuf,
-}
-
-impl ScannedDirs {
-    fn of(task_dir: &Path) -> Self {
-        ScannedDirs {
-            set: task_dir
-                .canonicalize()
-                .unwrap_or_else(|_| task_dir.to_path_buf()),
-        }
-    }
-
-    /// Whether to look for members inside `dir`.
-    fn searched(dir: &Path) -> bool {
-        dir.file_name()
-            .is_none_or(|name| name != ".git" && name != meta_plugin::sets::WORKTREES_DIR)
-    }
-
-    /// Whether the checkout at `dir`, inside the set at `root`, is a member.
-    fn member(&self, root: &Path, dir: &Path) -> Result<bool> {
-        let hidden = dir.strip_prefix(root).is_ok_and(|place| {
-            place
-                .components()
-                .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
-        });
-        Ok(!hidden || recorded_set(dir)?.as_ref() == Some(&self.set))
-    }
-}
-
-/// Every member of the set at `task_dir`, nested ones too, where a
-/// traversal error is fatal. Under a hidden directory only checkouts meta
-/// recorded in this set count (see `ScannedDirs`); directory symlinks are not
-/// followed, so traversal never leaves the set. A finite entry budget
-/// prevents unbounded scans of generated directory trees.
-pub fn discover_worktree_members_strict(task_dir: &Path) -> Result<Vec<WorktreeMemberInfo>> {
-    strict_members(task_dir, 2_000_000)
-}
-
-fn strict_members(task_dir: &Path, budget: usize) -> Result<Vec<WorktreeMemberInfo>> {
-    let mut repos = Vec::new();
-    let scanned = ScannedDirs::of(task_dir);
-    let entries = walkdir::WalkDir::new(task_dir)
-        .follow_links(false)
-        .into_iter()
-        .filter_entry(|entry| {
-            entry.depth() == 0
-                || (entry.file_name() != meta_plugin::sets::WORKTREES_DIR
-                    && (entry.file_type().is_file() || entry.file_name() != ".git"))
-        });
-    let mut count = 0;
-    for entry in entries {
-        // walkdir's error names the path it failed on: kept on one line
-        let entry = entry.map_err(|e| {
-            anyhow::anyhow!(
-                "Cannot scan worktree {}: {}",
-                escape_path(task_dir),
-                escape(&e.to_string())
-            )
-        })?;
-        // The walk already reads every directory. Inspect its gitfile only
-        // when the directory listing has a candidate, avoiding one failed
-        // metadata lookup per unrelated directory. Preserve the entry budget
-        // that excluded .git markers and never descend into .git directories.
-        if entry.depth() == 0 || entry.file_name() != ".git" {
-            count += 1;
-            anyhow::ensure!(
-                count <= budget,
-                "Recursive worktree discovery exceeded {budget} entries"
-            );
-        }
-        if entry.depth() == 0
-            || !entry.file_type().is_file()
-            || !entry.file_name().eq_ignore_ascii_case(".git")
-        {
-            continue;
-        }
-        // Use the filesystem's own case rules, and recheck without following
-        // symlinks before reading any candidate returned by the walk.
-        let path = entry
-            .path()
-            .parent()
-            .context("Missing checkout directory")?;
-        let git_file = path.join(".git");
-        let metadata = match git_file.symlink_metadata() {
-            Ok(metadata) => metadata,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) => {
-                return Err(error)
-                    .with_context(|| format!("Cannot inspect {}", escape_path(&git_file)))
-            }
-        };
-        if !metadata.is_file() || !scanned.member(task_dir, path)? {
-            continue;
-        }
-        gitdir::linked(path)?;
-        let source_path = source_repo(path)?;
-        let alias = if path == task_dir {
-            ".".to_string()
-        } else {
-            path.strip_prefix(task_dir)?.to_string_lossy().to_string()
-        };
-        repos.push(WorktreeMemberInfo {
-            alias,
-            path: path.to_path_buf(),
-            source_path,
-        });
-    }
-    repos.sort_by(|a, b| a.alias.cmp(&b.alias));
-    // A case-sensitive directory can contain both .git and .GIT.
-    repos.dedup_by(|a, b| a.path == b.path);
-    Ok(repos)
-}
-
-/// The checkout the linked worktree at `checkout` was made from: the
-/// directory above the git directory that holds its admin directory
-/// (`<repo>/.git/worktrees/<id>`). An absolute `gitdir:` is taken as written.
-fn source_repo(checkout: &Path) -> Result<PathBuf> {
-    let target = gitdir::read_gitfile(checkout)?
-        .with_context(|| format!("{} has no .git file", escape_path(checkout)))?;
-    let admin = if target.is_absolute() {
-        target
-    } else {
-        checkout
-            .join(&target)
-            .canonicalize()
-            .with_context(|| format!("Cannot resolve gitdir of {}", escape_path(checkout)))?
-    };
-    admin
-        .ancestors()
-        .nth(3)
-        .map(Path::to_path_buf)
-        .with_context(|| {
-            format!(
-                "Cannot derive source repo from gitdir: {}",
-                escape_path(&admin)
-            )
-        })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use meta_plugin::testing::Sandbox;
+    use std::path::PathBuf;
 
     /// Create a real committed repository and linked worktree in the fixture.
     fn member(sandbox: &Sandbox, root: &Path, alias: &str) {
@@ -523,25 +364,6 @@ mod tests {
     }
 
     #[test]
-    fn strict_budget_counts_entries_but_excludes_git_and_nested_sets() {
-        let sandbox = meta_plugin::testing::isolated!();
-        let root = sandbox.work().join("set");
-        member(&sandbox, &root, ".");
-        std::fs::create_dir_all(root.join(".worktrees/another")).unwrap();
-        let budget = std::fs::read_dir(&root)
-            .unwrap()
-            .filter(|e| ScannedDirs::searched(&e.as_ref().unwrap().path()))
-            .count()
-            + 1;
-        assert_eq!(aliases(strict_members(&root, budget).unwrap()), ["."]);
-        std::fs::write(root.join("extra"), "one over").unwrap();
-        assert!(strict_members(&root, budget)
-            .unwrap_err()
-            .to_string()
-            .contains("exceeded"));
-    }
-
-    #[test]
     fn strict_gitfile_candidates_follow_filesystem_case_rules() {
         let sandbox = meta_plugin::testing::isolated!();
         let root = sandbox.work().join("set");
@@ -611,7 +433,7 @@ mod tests {
         let gitfile = std::fs::read_to_string(root.join(".deps/child/.git")).unwrap();
         let admin = Path::new(gitfile.trim().strip_prefix("gitdir: ").unwrap());
         std::fs::write(
-            admin.join(meta_core::set_record::RECORD_FILE),
+            admin.join(meta_git::set_record::RECORD_FILE),
             serde_json::json!({ "project": "/p", "set": root, "created_at": "2025-01-01T00:00:00Z" })
                 .to_string(),
         )

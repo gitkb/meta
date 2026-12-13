@@ -40,7 +40,7 @@ pub(crate) fn execute_git_commit(args: CommitArgs, request: &Request) -> anyhow:
         // a folder with nothing git's in it (not cloned, or a workspace
         // that is no repository) has nothing staged; a .git git can't use is
         // the user's to know about
-        match meta_core::gitdir::common_dir(path) {
+        match meta_git::gitdir::common_dir(path) {
             Ok(Some(_)) => {}
             Ok(None) => continue,
             Err(e) => anyhow::bail!("{}: not a git repository ({e:#})", escape(dir)),
@@ -110,7 +110,7 @@ fn list_staged(repos: &[Staged]) -> anyhow::Result<()> {
 /// The staged files of the repo at `path`.
 fn staged_files(path: &std::path::Path) -> anyhow::Result<Vec<String>> {
     Ok(
-        meta_core::git::run(path, ["diff", "--cached", "--name-only"])?
+        meta_git::git::run(path, ["diff", "--cached", "--name-only"])?
             .lines()
             .map(String::from)
             .collect(),
@@ -131,7 +131,7 @@ fn execute_editor_commit(
         return Ok(());
     };
     let first = first.dir.as_path();
-    let editor = meta_core::git::run(first, ["var", "GIT_EDITOR"]).map_err(|e| {
+    let editor = meta_git::git::run(first, ["var", "GIT_EDITOR"]).map_err(|e| {
         anyhow::anyhow!(
             "git has no editor to use ({e:#}): set GIT_EDITOR, core.editor, VISUAL or EDITOR, \
              or use -m <message>"
@@ -241,7 +241,7 @@ fn commit_each(repos: &[Staged], commits: &[(String, String)]) -> anyhow::Result
             escape(repo_name).to_string().bold()
         )?;
 
-        let status = meta_core::git::git(&repo.dir)
+        let status = meta_git::git::git(&repo.dir)
             .args(["commit", "-m", message])
             .status();
 
@@ -280,7 +280,7 @@ fn commit_each(repos: &[Staged], commits: &[(String, String)]) -> anyhow::Result
 /// with git's environment (Git for Windows finds the editors it ships, such
 /// as `nano.exe`, only on its own PATH), in the repo's top folder.
 fn editor_command(repo: &Path, editor: &str, file: &Path) -> Command {
-    let mut command = meta_core::git::git(repo);
+    let mut command = meta_git::git::git(repo);
     command
         .arg("-c")
         .arg(format!("alias.meta-commit-editor=!{editor}"))

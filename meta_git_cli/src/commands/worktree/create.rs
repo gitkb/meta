@@ -16,8 +16,8 @@ use crate::worktree::plan::{Found, Index, PlannedRepo, StartBranches};
 use crate::worktree::safety::{check_worktree_removal, delete_checked_set};
 use crate::worktree::types::{CreateOutput, CreatePlan, CreatePlanRepo, CreateRepoEntry};
 use crate::worktree::RepoSpec;
-use meta_core::git::RepoLock;
-use meta_core::set_record::{self as record, SetRecord};
+use meta_git::git::RepoLock;
+use meta_git::set_record::{self as record, SetRecord};
 use meta_plugin::duration::format_duration;
 use meta_plugin::sets::lease;
 
@@ -336,7 +336,7 @@ pub(crate) fn handle_create(
             custom: custom_meta.clone(),
         };
         let mark = |checkout: &std::path::Path| {
-            meta_core::gitdir::linked(checkout)
+            meta_git::gitdir::linked(checkout)
                 .and_then(|linked| record::write(&linked.admin, &set_record))
                 .with_context(|| format!("Cannot record the worktree {}", escape_path(checkout)))
         };
@@ -393,7 +393,7 @@ pub(crate) fn handle_create(
             mark(&dest)?;
             // so remove can delete the branch again, once nothing is lost
             if created_branch {
-                meta_core::gitdir::linked(&dest)
+                meta_git::gitdir::linked(&dest)
                     .and_then(|linked| record::write_created_branch(&linked.admin, &repo.branch))?;
             }
             created_repos.push(CreateRepoEntry {
@@ -762,7 +762,7 @@ fn plan_repos(index: &Index, args: &CreateArgs, ctx: &Ctx, verbose: bool) -> Res
         // skipped with the rest, saying why), and every project: by name,
         // or with --recursive, every place of the tree
         let mut all = |found: Found| plan.add(found, branch(None), Why::All, false);
-        if !matches!(meta_core::gitdir::common_dir(meta_dir), Ok(None)) {
+        if !matches!(meta_git::gitdir::common_dir(meta_dir), Ok(None)) {
             all(index.find(".")?)?;
         }
         let keys: Vec<String> = index.nodes().into_iter().map(|n| index.key(n)).collect();
@@ -789,7 +789,7 @@ fn plan_repos(index: &Index, args: &CreateArgs, ctx: &Ctx, verbose: bool) -> Res
         if !args.no_deps {
             // The root holds what the workspace's repos share (its Cargo
             // workspace, .claude/, build scripts)
-            if meta_core::gitdir::common_dir(meta_dir)?.is_some() {
+            if meta_git::gitdir::common_dir(meta_dir)?.is_some() {
                 plan.add(index.find(".")?, branch(None), Why::Wanted, false)?;
             }
             for key in asked_keys.iter().filter(|key| *key != ".") {
@@ -845,14 +845,14 @@ fn plan_repos(index: &Index, args: &CreateArgs, ctx: &Ctx, verbose: bool) -> Res
     let mut repos = Vec::with_capacity(plan.repos.len());
     for (repo, why) in plan.repos {
         let absent =
-            meta_core::gitdir::Checkout::of(&repo.source) == meta_core::gitdir::Checkout::Missing;
+            meta_git::gitdir::Checkout::of(&repo.source) == meta_git::gitdir::Checkout::Missing;
         if absent && why != Why::All {
             missing.push(repo);
             continue;
         }
         let why = match why {
             Why::Parent(child) => {
-                meta_core::gitdir::Checkout::of(&repo.source)
+                meta_git::gitdir::Checkout::of(&repo.source)
                     .problem()
                     .map(|problem| {
                         format!(
@@ -920,7 +920,7 @@ pub(super) fn uncloned_meta_parents(
         for (place, source) in &metas {
             let on_the_way = alias.starts_with(&format!("{place}/"));
             if on_the_way
-                && meta_core::gitdir::Checkout::of(source) == meta_core::gitdir::Checkout::Missing
+                && meta_git::gitdir::Checkout::of(source) == meta_git::gitdir::Checkout::Missing
                 && !parents.iter().any(|r| r.place == *place)
             {
                 parents.push(PlannedRepo {
@@ -1010,7 +1010,7 @@ pub(super) fn clone_missing(index: &Index, missing: &[PlannedRepo]) -> Result<()
     let still: Vec<PlannedRepo> = missing
         .iter()
         .filter(|r| {
-            meta_core::gitdir::Checkout::of(&r.source)
+            meta_git::gitdir::Checkout::of(&r.source)
                 .problem()
                 .is_some()
         })
@@ -1038,7 +1038,7 @@ pub(super) fn clone_missing(index: &Index, missing: &[PlannedRepo]) -> Result<()
 /// missing ones (`recursive`: places are of the whole tree, so the command
 /// needs -r).
 fn not_cloned_error(repos: &[PlannedRepo], root: Option<std::path::PathBuf>) -> String {
-    use meta_core::gitdir::Checkout;
+    use meta_git::gitdir::Checkout;
     let mut message = format!(
         "{} the set needs can't be used; no worktree was created:",
         match repos.len() {
@@ -1166,7 +1166,7 @@ mod tests {
             ttl_seconds: None,
             custom: HashMap::new(),
         };
-        record::write(&meta_core::gitdir::linked(&set).unwrap().admin, &set_record).unwrap();
+        record::write(&meta_git::gitdir::linked(&set).unwrap().admin, &set_record).unwrap();
         assert_eq!(
             check_worktree_removal(&set).unwrap().missing_records.len(),
             1

@@ -18,7 +18,7 @@ path = "src/lib.rs"
 [dependencies]
 tempfile.workspace = true
 meta_plugin = { workspace = true, features = ["parse", "sets", "client"] }
-meta_core.workspace = true
+meta_git.workspace = true
 clap = { workspace = true, features = ["derive"] }
 anyhow.workspace = true
 serde.workspace = true
@@ -38,6 +38,7 @@ rustix = { workspace = true, features = ["process", "termios"] }
 same-file = "1"
 
 [dev-dependencies]
+meta_core.workspace = true
 meta_plugin = { workspace = true, features = ["testing-git"] }
 shlex.workspace = true
 

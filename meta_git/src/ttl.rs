@@ -1,6 +1,6 @@
 //! How long a worktree set has left.
 
-use meta_core::set_record::SetRecord;
+use crate::set_record::SetRecord;
 use meta_plugin::display::{escape, escape_path};
 
 /// Seconds until `record`'s TTL expires: `None` without a TTL, negative

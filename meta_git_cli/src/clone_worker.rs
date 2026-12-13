@@ -279,7 +279,7 @@ fn run_git(
 ) -> Result<(), String> {
     // What appeared in the folder since it was queued makes git refuse it,
     // which is reported like any failed clone: never taken for a clone
-    let mut cmd = meta_core::git::git(Path::new("."));
+    let mut cmd = meta_git::git::git(Path::new("."));
     let argv = git_argv(task, queue.git_depth(), |url| {
         url.as_git_arg().to_os_string()
     });

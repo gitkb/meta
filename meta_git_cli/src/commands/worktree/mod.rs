@@ -45,7 +45,7 @@ fn readable_records(request: &Request) -> Result<()> {
     let checkouts =
         std::iter::once(set.dir.as_path()).chain(set.members.iter().map(|m| m.abs.as_path()));
     for checkout in checkouts {
-        meta_core::set_record::member(checkout)?;
+        meta_git::set_record::member(checkout)?;
     }
     Ok(())
 }
@@ -121,9 +121,9 @@ pub(crate) fn handle_worktree_command(
 }
 
 /// Why the project `alias` at `source` has no repository to make a worktree
-/// of, if it has none (see [`meta_core::gitdir::Checkout`]).
+/// of, if it has none (see [`meta_git::gitdir::Checkout`]).
 pub(crate) fn not_a_repository(alias: &str, source: &Path) -> Option<String> {
-    meta_core::gitdir::Checkout::of(source)
+    meta_git::gitdir::Checkout::of(source)
         .problem()
         .map(|problem| {
             format!(

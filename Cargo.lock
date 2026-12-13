@@ -870,6 +870,7 @@ dependencies = [
  "log",
  "loop_lib",
  "meta_core",
+ "meta_git",
  "meta_git_cli",
  "meta_plugin",
  "nix",
@@ -909,11 +910,25 @@ dependencies = [
  "anyhow",
  "dirs",
  "log",
+ "meta_git",
  "meta_plugin",
  "serde",
  "serde_json",
  "serde_yaml_ng",
  "tempfile",
+]
+
+[[package]]
+name = "meta_git"
+version = "0.4.1"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "meta_plugin",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "walkdir",
 ]
 
 [[package]]
@@ -928,6 +943,7 @@ dependencies = [
  "indicatif",
  "log",
  "meta_core",
+ "meta_git",
  "meta_plugin",
  "rayon",
  "rustix",

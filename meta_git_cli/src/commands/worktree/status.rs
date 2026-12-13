@@ -41,7 +41,7 @@ pub(crate) fn handle_status(args: StatusArgs, ctx: &Ctx, request: &Request) -> R
                 Err(e) if args.strict => return Err(e),
                 Err(_) => (
                     None,
-                    meta_core::git::RepoStatus::refs(&r.path).ok().flatten(),
+                    meta_git::git::RepoStatus::refs(&r.path).ok().flatten(),
                 ),
             };
             let counts = refs.as_ref().map(|r| r.ahead_behind.unwrap_or_default());
@@ -128,8 +128,8 @@ pub(crate) fn handle_status(args: StatusArgs, ctx: &Ctx, request: &Request) -> R
 /// creating the set, the workspace it was made from, and each project's
 /// worktree records.
 fn missing_members(wt_dir: &std::path::Path, members: &[WorktreeMemberInfo]) -> Vec<String> {
-    use meta_core::gitdir::Checkout;
-    use meta_core::set_record as record;
+    use meta_git::gitdir::Checkout;
+    use meta_git::set_record as record;
     let Some(made) = record::find(wt_dir, members.iter().map(|m| &m.path)) else {
         return Vec::new();
     };

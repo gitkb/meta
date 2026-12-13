@@ -324,7 +324,7 @@ pub fn intermediate_parents(
                 continue;
             }
             let Some(source) = index.at_place(&parent) else {
-                if meta_core::gitdir::common_dir(&index.dir.join(&parent))?.is_some() {
+                if meta_git::gitdir::common_dir(&index.dir.join(&parent))?.is_some() {
                     ctx.warn(format!(
                         "Intermediate parent '{}' for nested repo '{}' is not a project of the \
                          workspace, skipping",

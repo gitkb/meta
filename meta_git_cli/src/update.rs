@@ -10,7 +10,7 @@ use crate::here::{Here, Listing};
 use crate::ssh;
 use colored::Colorize;
 use indicatif::MultiProgress;
-use meta_core::gitdir::Checkout;
+use meta_git::gitdir::Checkout;
 use meta_plugin::display::{escape, escape_path};
 use meta_plugin::outln;
 use meta_plugin::{Ctx, ErrorCode, ErrorInfo, ProjectResult, Request, Response};
@@ -188,7 +188,7 @@ pub(crate) fn execute(
     let (mut removed, mut kept, mut failed_removals) = (0, 0, 0);
     if prunes {
         // one answer per remote URL; a remote inside any of them covers nothing
-        let asked = meta_core::git::unpushed::Asked::new(&outcome.unlisted);
+        let asked = meta_git::git::unpushed::Asked::new(&outcome.unlisted);
         for path in &outcome.unlisted {
             let shown = shown(path, cwd);
             // what is deleted along with it is said, in the preview too
@@ -411,7 +411,7 @@ impl Leftover {
     /// The repository at `path`, a leftover in the workspace at `root`;
     /// `ask`: its remotes are asked what they have (see
     /// [`crate::worktree::safety::repo_holds`]).
-    fn of(path: &Path, root: &Path, ask: Option<&meta_core::git::unpushed::Asked>) -> Self {
+    fn of(path: &Path, root: &Path, ask: Option<&meta_git::git::unpushed::Asked>) -> Self {
         let real = |dir: &Path| dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
         let inside = real(path);
         if path
@@ -470,11 +470,11 @@ impl Leftover {
 /// The refs, HEAD, status and worktrees of the repository at `path`: what
 /// changes when work is added to it.
 fn fingerprint(path: &Path) -> anyhow::Result<String> {
-    let head = meta_core::git::lookup(path, ["rev-parse", "--verify", "--quiet", "HEAD"])?;
-    let refs = meta_core::git::run(path, ["for-each-ref", "--format=%(objectname) %(refname)"])?;
+    let head = meta_git::git::lookup(path, ["rev-parse", "--verify", "--quiet", "HEAD"])?;
+    let refs = meta_git::git::run(path, ["for-each-ref", "--format=%(objectname) %(refname)"])?;
     let status = ["status", "--porcelain", "-z", "--untracked-files=all"];
-    let status = meta_core::git::run(path, status)?;
-    let worktrees = meta_core::git::run(path, ["worktree", "list", "--porcelain"])?;
+    let status = meta_git::git::run(path, status)?;
+    let worktrees = meta_git::git::run(path, ["worktree", "list", "--porcelain"])?;
     Ok(format!("{head:?}\0{refs}\0{status}\0{worktrees}"))
 }
 

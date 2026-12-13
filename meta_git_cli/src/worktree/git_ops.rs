@@ -1,8 +1,8 @@
 //! Git operations for worktree management.
 
 use anyhow::{Context, Result};
-use meta_core::git::{lookup, run, RepoStatus};
-use meta_core::gitdir::{common_dir, Checkout};
+use meta_git::git::{lookup, run, RepoStatus};
+use meta_git::gitdir::{common_dir, Checkout};
 use meta_plugin::display::{escape, escape_path};
 use meta_plugin::errln;
 use std::ffi::{OsStr, OsString};
@@ -51,7 +51,7 @@ where
         .collect::<Vec<_>>()
         .join(" ");
     let output =
-        meta_plugin::process::output(meta_core::git::git(dir).args(&args)).map_err(|e| {
+        meta_plugin::process::output(meta_git::git::git(dir).args(&args)).map_err(|e| {
             anyhow::anyhow!(
                 "Cannot run git {} in {}: {e}",
                 escape(&command),
@@ -287,7 +287,7 @@ pub fn worktree_start(
     let commit = git_rev_parse(repo_path, "HEAD")?.ok_or_else(|| {
         anyhow::anyhow!("{} has no commit to branch from", escape_path(repo_path))
     })?;
-    let on = meta_core::git::current_branch(repo_path)?;
+    let on = meta_git::git::current_branch(repo_path)?;
     if lookup(repo_path, ["config", "--get", "remote.origin.url"])?.is_some() {
         meta_plugin::out::warn(format!(
             "{}: origin names no default branch (origin/HEAD), so '{}' starts from HEAD{}; \
@@ -356,7 +356,7 @@ pub fn worktree_add_args(start: &WorktreeStart, dest: &Path, branch: &str) -> Ve
 /// commits only its reflog knows), and a worktree that was moved can still
 /// be repaired.
 fn leftover_entry(repo_path: &Path, dest: &Path) -> Result<()> {
-    let Some(git_dir) = meta_core::gitdir::common_dir(repo_path)? else {
+    let Some(git_dir) = meta_git::gitdir::common_dir(repo_path)? else {
         return Ok(());
     };
     // the set's folder exists by now; compare where it resolves
@@ -372,10 +372,10 @@ fn leftover_entry(repo_path: &Path, dest: &Path) -> Result<()> {
     };
     for entry in entries {
         let admin = entry?.path();
-        let Some(checkout) = meta_core::set_record::checkout(&admin) else {
+        let Some(checkout) = meta_git::set_record::checkout(&admin) else {
             continue;
         };
-        if resolved(&checkout) == dest && meta_core::set_record::checkout_gone(&admin) {
+        if resolved(&checkout) == dest && meta_git::set_record::checkout_gone(&admin) {
             anyhow::bail!(
                 "{} still has git's entry for a worktree at {}, whose folder is gone. git may \
                  hold work there that the folder didn't: staged changes, a rebase or merge \
@@ -579,7 +579,7 @@ fn holder_path(path: &Path) -> String {
 }
 
 fn configured_worktree(repo_path: &Path, common: &Path) -> Result<Option<std::path::PathBuf>> {
-    let output = meta_plugin::process::output(meta_core::git::git(repo_path).args([
+    let output = meta_plugin::process::output(meta_git::git::git(repo_path).args([
         OsStr::new("--git-dir"),
         common.as_os_str(),
         OsStr::new("config"),
@@ -675,7 +675,7 @@ fn branch_is_free(repo_path: &Path, branch: &str, describe_holder: bool) -> Resu
         } else {
             let real = common.canonicalize()?;
             let dot_git = repo_path.join(".git");
-            let caller_admin = meta_core::gitdir::gitfile_target(repo_path)?
+            let caller_admin = meta_git::gitdir::gitfile_target(repo_path)?
                 .unwrap_or(dot_git.clone())
                 .canonicalize()
                 .ok();
@@ -703,7 +703,7 @@ fn branch_is_free(repo_path: &Path, branch: &str, describe_holder: bool) -> Resu
     };
     // Git already proved the reservation. A broken optional set record adds
     // a diagnostic, but cannot weaken that conflict or supply a set identity.
-    let holder_record = |admin: &Path| match meta_core::set_record::read(admin) {
+    let holder_record = |admin: &Path| match meta_git::set_record::read(admin) {
         Ok(record) => (record, None),
         Err(error) => {
             let operation = if error.is::<serde_json::Error>() {
@@ -713,7 +713,7 @@ fn branch_is_free(repo_path: &Path, branch: &str, describe_holder: bool) -> Resu
             };
             let note = format!(
                 "Cannot {operation} {}: {}",
-                holder_path(&admin.join(meta_core::set_record::RECORD_FILE)),
+                holder_path(&admin.join(meta_git::set_record::RECORD_FILE)),
                 error.root_cause()
             );
             (None, Some(note))
@@ -842,10 +842,9 @@ pub fn covered_branch(
     live: &[String],
     delete: Option<std::time::Duration>,
 ) -> Result<Option<Vec<String>>> {
-    use meta_core::git::unpushed;
+    use meta_git::git::unpushed;
     let common = || common_dir(repo_path)?.context("it is not a repository");
-    let _lock =
-        (delete.map(|wait| meta_core::git::RepoLock::take(&common()?, wait))).transpose()?;
+    let _lock = (delete.map(|wait| meta_git::git::RepoLock::take(&common()?, wait))).transpose()?;
     let full = format!("refs/heads/{branch}");
     let refs = unpushed::refs(repo_path)?;
     let Some(tip) = refs.iter().find(|r| r.name == full) else {
@@ -1422,7 +1421,7 @@ exec "$META_TEST_REAL_GIT" "$@"
         let tmp = sandbox.repo(&sandbox.work());
         let old = tmp.join("old");
         git_worktree_add(&tmp, &old, "reserved", None, &|| Ok(None)).unwrap();
-        let admin = meta_core::gitdir::linked(&old).unwrap().admin;
+        let admin = meta_git::gitdir::linked(&old).unwrap().admin;
         std::fs::remove_dir_all(&old).unwrap();
         let holder = tmp.join(std::ffi::OsStr::from_bytes(b"holder-\xff"));
         let mut backlink = holder.join(".git").as_os_str().as_bytes().to_vec();
@@ -1466,10 +1465,10 @@ exec "$META_TEST_REAL_GIT" "$@"
             // UTF-8-only gitfile reader when locating its native Git record.
             repo.join(".git/worktrees/holder")
         } else {
-            meta_core::gitdir::linked(&other).unwrap().admin
+            meta_git::gitdir::linked(&other).unwrap().admin
         };
         assert!(admin.is_dir());
-        let record = admin.join(meta_core::set_record::RECORD_FILE);
+        let record = admin.join(meta_git::set_record::RECORD_FILE);
         #[cfg(unix)]
         let caller = if non_utf8 {
             repo.clone()
@@ -1537,7 +1536,7 @@ exec "$META_TEST_REAL_GIT" "$@"
                         "note path={shown:?}; expected={record:?}; message={message:?}"
                     );
                 }
-                let cause = meta_core::set_record::read(&admin).unwrap_err();
+                let cause = meta_git::set_record::read(&admin).unwrap_err();
                 assert!(
                     message.contains(&cause.root_cause().to_string()),
                     "{message}"
@@ -1599,7 +1598,7 @@ exec "$META_TEST_REAL_GIT" "$@"
         std::fs::write(admin.join("BISECT_START"), "t\n").unwrap();
         assert!(git_branch_is_free(&tmp, "t").is_err());
         let plain = worktree_branch_is_free(&tmp, "t").unwrap_err();
-        let registered = meta_core::set_record::checkout(&admin).unwrap();
+        let registered = meta_git::set_record::checkout(&admin).unwrap();
         meta_plugin::errln!("native={other:?}; registered={registered:?}; message={plain:#}");
         assert_eq!(
             registered.canonicalize().unwrap(),
@@ -1611,7 +1610,7 @@ exec "$META_TEST_REAL_GIT" "$@"
                 .contains(&format!("worktree {}", escape_path(&registered))),
             "native={other:?}; registered={registered:?}; message={plain:#}"
         );
-        let record = meta_core::set_record::SetRecord {
+        let record = meta_git::set_record::SetRecord {
             set: tmp.join("holding-set"),
             project: tmp.clone(),
             created_at: "2026-01-01T00:00:00Z".to_string(),
@@ -1619,7 +1618,7 @@ exec "$META_TEST_REAL_GIT" "$@"
             ttl_seconds: None,
             custom: Default::default(),
         };
-        meta_core::set_record::write(&admin, &record).unwrap();
+        meta_git::set_record::write(&admin, &record).unwrap();
         for state in ["bisect", "rebase"] {
             if state == "rebase" {
                 std::fs::remove_file(admin.join("BISECT_START")).unwrap();
@@ -1676,8 +1675,8 @@ exec "$META_TEST_REAL_GIT" "$@"
             meta_plugin::envelope::code_of(&conflict),
             meta_plugin::ErrorCode::Conflict
         );
-        let admin = meta_core::gitdir::linked(&other).unwrap().admin;
-        let registered = meta_core::set_record::checkout(&admin).unwrap();
+        let admin = meta_git::gitdir::linked(&other).unwrap().admin;
+        let registered = meta_git::set_record::checkout(&admin).unwrap();
         assert_eq!(
             registered.canonicalize().unwrap(),
             other.canonicalize().unwrap()

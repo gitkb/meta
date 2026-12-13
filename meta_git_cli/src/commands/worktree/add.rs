@@ -14,7 +14,7 @@ use crate::worktree::origin::{branches_on_origin, Wanted};
 use crate::worktree::plan::{Index, PlannedRepo, StartBranches};
 use crate::worktree::scan::discover_worktree_members;
 use crate::worktree::types::*;
-use meta_core::set_record as record;
+use meta_git::set_record as record;
 
 use super::cli_types::AddArgs;
 
@@ -91,7 +91,7 @@ pub(crate) fn handle_add(args: AddArgs, ctx: &Ctx, request: &Request) -> Result<
         let place = place_in_set(meta_dir, &parent.key, &parent.source);
         if let Some(occupant) = existing.iter().find(|r| same_place(&r.alias, &place)) {
             let identity = |path: &std::path::Path| -> Result<std::path::PathBuf> {
-                meta_core::gitdir::common_dir(path)?
+                meta_git::gitdir::common_dir(path)?
                     .with_context(|| format!("{} is not a repository", escape_path(path)))?
                     .canonicalize()
                     .map_err(Into::into)
@@ -107,8 +107,8 @@ pub(crate) fn handle_add(args: AddArgs, ctx: &Ctx, request: &Request) -> Result<
         if resolved.iter().any(|(_, source)| *source == parent.source) {
             continue;
         }
-        let checkout = meta_core::gitdir::Checkout::of(&parent.source);
-        if checkout != meta_core::gitdir::Checkout::Missing {
+        let checkout = meta_git::gitdir::Checkout::of(&parent.source);
+        if checkout != meta_git::gitdir::Checkout::Missing {
             if let Some(problem) = checkout.problem() {
                 let dest = dest_in_set(&wt_dir, &place).map_err(anyhow::Error::msg)?;
                 let taken = std::fs::read_dir(&dest)
@@ -140,7 +140,7 @@ pub(crate) fn handle_add(args: AddArgs, ctx: &Ctx, request: &Request) -> Result<
     }
     let mut missing: Vec<PlannedRepo> = Vec::new();
     for (spec, source) in &resolved {
-        if meta_core::gitdir::Checkout::of(source) == meta_core::gitdir::Checkout::Missing
+        if meta_git::gitdir::Checkout::of(source) == meta_git::gitdir::Checkout::Missing
             && !missing.iter().any(|r| r.source == *source)
         {
             missing.push(PlannedRepo {
@@ -339,7 +339,7 @@ pub(crate) fn handle_add(args: AddArgs, ctx: &Ctx, request: &Request) -> Result<
         };
         // A worktree that can't be recorded is reported as failed, not added
         if let Some(set_record) = &set_record {
-            if let Err(e) = meta_core::gitdir::linked(&dest).and_then(|linked| {
+            if let Err(e) = meta_git::gitdir::linked(&dest).and_then(|linked| {
                 record::write(&linked.admin, set_record)?;
                 // so remove can delete the branch again, once nothing is lost
                 match created_branch {

@@ -357,3 +357,68 @@ fn exec_outside_a_workspace_runs_in_every_checkout_of_the_set() {
         assert!(made.is_file(), "{project}: {}", text(&out));
     }
 }
+
+#[test]
+fn project_inventory_is_opt_in_strict_and_does_not_start_the_plugin() {
+    let table = Table::new();
+    let set = table.ws.join(".worktrees/s");
+    let read = |cwd: &Path, version: &str| {
+        let output = table.meta(
+            cwd,
+            "-A --json project list",
+            &[("META_PROJECT_INVENTORY", Path::new(version))],
+        );
+        assert!(output.status.success(), "{}", text(&output));
+        let response: Value = serde_json::from_slice(&output.stdout).unwrap();
+        response.pointer("/results/0/data").unwrap().clone()
+    };
+    assert!(read(&set, "0").get("inventory").is_none());
+    assert!(read(&table.ws, "1").get("inventory").is_none());
+    let listing = read(&set.join("a"), "1");
+    let info = listing.get("inventory").unwrap();
+    assert_eq!(info.get("version").unwrap(), 1);
+    assert_eq!(info.get("status").unwrap(), "observed");
+    assert_eq!(
+        info.get("projects").unwrap(),
+        &serde_json::json!([".", "a", "b"])
+    );
+    assert_eq!(info.pointer("/set/name").unwrap(), "s");
+    let members = info.pointer("/set/repos").unwrap().as_array().unwrap();
+    let names: Vec<_> = members
+        .iter()
+        .map(|m| m.get("alias").unwrap().as_str().unwrap())
+        .collect();
+    assert_eq!(names, [".", "a", "b"]);
+    assert!(members.iter().all(|m| m.as_object().unwrap().len() == 2));
+    assert_eq!(
+        read(&table.ws.join(".worktrees/j/a"), "1")
+            .pointer("/inventory/status")
+            .unwrap(),
+        "unavailable"
+    );
+    // A record that would warn in the separate metadata listing must
+    // also withhold the combined inventory, without publishing custom fields.
+    let (admin, mut record) = meta_core::set_record::member(&set).unwrap().unwrap();
+    record.ttl_seconds = Some(60);
+    record.created_at = "invalid".into();
+    record
+        .custom
+        .insert("private".into(), "not for projection".into());
+    meta_core::set_record::write(&admin, &record).unwrap();
+    let degraded = read(&set.join("a"), "1");
+    assert_eq!(
+        degraded.get("inventory").unwrap(),
+        &serde_json::json!({"version":1,"status":"unavailable"})
+    );
+    record.ttl_seconds = None;
+    meta_core::set_record::write(&admin, &record).unwrap();
+    let restored = read(&set.join("a"), "1");
+    assert_eq!(restored.get("inventory").unwrap(), info);
+    fs::write(set.join("b/.git"), "invalid").unwrap();
+    let broken = read(&set.join("a"), "1");
+    assert_eq!(
+        broken.get("inventory").unwrap(),
+        &serde_json::json!({"version":1,"status":"unavailable"})
+    );
+    assert!(table.requests().is_empty());
+}

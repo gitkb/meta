@@ -323,17 +323,22 @@ impl ScannedDirs {
 /// followed, so traversal never leaves the set. A finite entry budget
 /// prevents unbounded scans of generated directory trees.
 pub fn discover_worktree_members_strict(task_dir: &Path) -> Result<Vec<WorktreeMemberInfo>> {
+    strict_members(task_dir, 2_000_000)
+}
+
+fn strict_members(task_dir: &Path, budget: usize) -> Result<Vec<WorktreeMemberInfo>> {
     let mut repos = Vec::new();
     let scanned = ScannedDirs::of(task_dir);
     let entries = walkdir::WalkDir::new(task_dir)
         .follow_links(false)
         .into_iter()
-        .filter_entry(|entry| entry.depth() == 0 || ScannedDirs::searched(entry.path()));
-    for (count, entry) in entries.enumerate() {
-        anyhow::ensure!(
-            count < 2_000_000,
-            "Recursive worktree discovery exceeded 2000000 entries"
-        );
+        .filter_entry(|entry| {
+            entry.depth() == 0
+                || (entry.file_name() != meta_plugin::sets::WORKTREES_DIR
+                    && (entry.file_type().is_file() || entry.file_name() != ".git"))
+        });
+    let mut count = 0;
+    for entry in entries {
         // walkdir's error names the path it failed on: kept on one line
         let entry = entry.map_err(|e| {
             anyhow::anyhow!(
@@ -342,10 +347,29 @@ pub fn discover_worktree_members_strict(task_dir: &Path) -> Result<Vec<WorktreeM
                 escape(&e.to_string())
             )
         })?;
-        if !entry.file_type().is_dir() {
+        // The walk already reads every directory. Inspect its gitfile only
+        // when the directory listing has a candidate, avoiding one failed
+        // metadata lookup per unrelated directory. Preserve the entry budget
+        // that excluded .git markers and never descend into .git directories.
+        if entry.depth() == 0 || entry.file_name() != ".git" {
+            count += 1;
+            anyhow::ensure!(
+                count <= budget,
+                "Recursive worktree discovery exceeded {budget} entries"
+            );
+        }
+        if entry.depth() == 0
+            || !entry.file_type().is_file()
+            || !entry.file_name().eq_ignore_ascii_case(".git")
+        {
             continue;
         }
-        let path = entry.path();
+        // Use the filesystem's own case rules, and recheck without following
+        // symlinks before reading any candidate returned by the walk.
+        let path = entry
+            .path()
+            .parent()
+            .context("Missing checkout directory")?;
         let git_file = path.join(".git");
         let metadata = match git_file.symlink_metadata() {
             Ok(metadata) => metadata,
@@ -372,6 +396,8 @@ pub fn discover_worktree_members_strict(task_dir: &Path) -> Result<Vec<WorktreeM
         });
     }
     repos.sort_by(|a, b| a.alias.cmp(&b.alias));
+    // A case-sensitive directory can contain both .git and .GIT.
+    repos.dedup_by(|a, b| a.path == b.path);
     Ok(repos)
 }
 
@@ -494,6 +520,60 @@ mod tests {
             assert!(json.get("branch").is_none());
             assert!(json.get("dirty").is_none());
         }
+    }
+
+    #[test]
+    fn strict_budget_counts_entries_but_excludes_git_and_nested_sets() {
+        let sandbox = meta_plugin::testing::isolated!();
+        let root = sandbox.work().join("set");
+        member(&sandbox, &root, ".");
+        std::fs::create_dir_all(root.join(".worktrees/another")).unwrap();
+        let budget = std::fs::read_dir(&root)
+            .unwrap()
+            .filter(|e| ScannedDirs::searched(&e.as_ref().unwrap().path()))
+            .count()
+            + 1;
+        assert_eq!(aliases(strict_members(&root, budget).unwrap()), ["."]);
+        std::fs::write(root.join("extra"), "one over").unwrap();
+        assert!(strict_members(&root, budget)
+            .unwrap_err()
+            .to_string()
+            .contains("exceeded"));
+    }
+
+    #[test]
+    fn strict_gitfile_candidates_follow_filesystem_case_rules() {
+        let sandbox = meta_plugin::testing::isolated!();
+        let root = sandbox.work().join("set");
+        member(&sandbox, &root, "linked");
+        let linked = root.join("linked");
+        let upper = linked.join(".GIT");
+        if upper.exists() {
+            // A spelling retained by a case-preserving, insensitive volume.
+            std::fs::rename(linked.join(".git"), &upper).unwrap();
+        } else {
+            std::fs::write(upper, "ordinary file").unwrap();
+            std::fs::write(root.join(".GIT"), "ordinary file").unwrap();
+        }
+        std::fs::create_dir_all(root.join("plain/.git/objects")).unwrap();
+        std::fs::write(root.join("plain/.git/objects/.git"), "unrelated").unwrap();
+        assert_eq!(
+            aliases(discover_worktree_members_strict(&root).unwrap()),
+            ["linked"]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn strict_scan_ignores_symlink_gitfiles() {
+        let sandbox = meta_plugin::testing::isolated!();
+        let root = sandbox.work().join("set");
+        member(&sandbox, &root, "linked");
+        std::os::unix::fs::symlink("linked/.git", root.join(".git")).unwrap();
+        assert_eq!(
+            aliases(discover_worktree_members_strict(&root).unwrap()),
+            ["linked"]
+        );
     }
 
     #[test]

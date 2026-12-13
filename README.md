@@ -325,6 +325,11 @@ this in the set without a depth limit, field filter or custom config.
 META_PROJECT_INVENTORY=1 meta -A --json project list
 ```
 
+This opt-in listing skips the Git queries for the root remote in both
+canonical and linked workspaces. Read the ordinary listing without the
+environment variable if you need the root’s `data.repo`. Declared project
+remotes still come from the manifests.
+
 The first result retains its usual `data.worktree` context. Its additional
 `data.inventory` object has `version` 1. An `observed` status includes
 `canonical_root`, the primary workspace's project paths in `projects`

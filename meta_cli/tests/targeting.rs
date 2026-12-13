@@ -82,6 +82,17 @@ exec "{real}" "$@""#,
         command.output().unwrap()
     }
 
+    fn list_root(&self, cwd: &Path, version: &str) -> Value {
+        let output = self.meta(
+            cwd,
+            "-A --json project list",
+            &[("META_PROJECT_INVENTORY", Path::new(version))],
+        );
+        assert!(output.status.success(), "{}", text(&output));
+        let response: Value = serde_json::from_slice(&output.stdout).unwrap();
+        response.pointer("/results/0/data").unwrap().clone()
+    }
+
     /// The requests meta-git got since the last call, and whether it was
     /// called at all
     fn requests(&self) -> Vec<Value> {
@@ -359,19 +370,36 @@ fn exec_outside_a_workspace_runs_in_every_checkout_of_the_set() {
 }
 
 #[test]
+fn membership_only_listing_skips_root_git_probes() {
+    let table = Table::new();
+    let remote = "https://example.org/project.git";
+    table
+        .sandbox
+        .git(&table.ws, &["config", "remote.origin.url", remote]);
+    let read = |cwd: &Path, version: &str| table.list_root(cwd, version);
+    assert_eq!(read(&table.ws, "0").get("repo").unwrap(), remote);
+    let calls = table.log.join("git");
+    script(
+        &table.bin.join("git"),
+        &format!(
+            r#"echo "$1" >> "{}"
+exit 1"#,
+            calls.display()
+        ),
+    );
+    assert!(read(&table.ws, "1").get("repo").is_none_or(Value::is_null));
+    let linked = read(&table.ws.join(".worktrees/s/a"), "1");
+    assert_eq!(linked.pointer("/inventory/status").unwrap(), "observed");
+    assert!(!calls.exists(), "membership launched Git");
+    read(&table.ws, "0");
+    assert!(calls.exists(), "control did not reach Git");
+}
+
+#[test]
 fn project_inventory_is_opt_in_strict_and_does_not_start_the_plugin() {
     let table = Table::new();
     let set = table.ws.join(".worktrees/s");
-    let read = |cwd: &Path, version: &str| {
-        let output = table.meta(
-            cwd,
-            "-A --json project list",
-            &[("META_PROJECT_INVENTORY", Path::new(version))],
-        );
-        assert!(output.status.success(), "{}", text(&output));
-        let response: Value = serde_json::from_slice(&output.stdout).unwrap();
-        response.pointer("/results/0/data").unwrap().clone()
-    };
+    let read = |cwd: &Path, version: &str| table.list_root(cwd, version);
     assert!(read(&set, "0").get("inventory").is_none());
     assert!(read(&table.ws, "1").get("inventory").is_none());
     let listing = read(&set.join("a"), "1");

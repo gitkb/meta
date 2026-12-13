@@ -440,7 +440,11 @@ fn list(
     // The remote of the workspace whose projects these are, not of the
     // repository the command runs in (a project's, from inside it); none
     // when the workspace is no repository
-    let root_repo = Some(&config.dir)
+    // The opt-in membership reader only needs the manifest and checkout
+    // paths. Avoid starting Git twice to decorate the root with its origin.
+    let root_repo = inventory
+        .is_none()
+        .then_some(&config.dir)
         .filter(|dir| matches!(meta_core::gitdir::common_dir(dir), Ok(Some(_))))
         .and_then(|dir| meta_core::git::remote_url(dir).ok().flatten());
 

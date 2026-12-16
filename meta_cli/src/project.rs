@@ -401,17 +401,22 @@ fn workspace(target: &Target) -> Result<(&meta_plugin::Workspace, config::Worksp
     Ok((workspace, config::Workspace::load(&workspace.config)?))
 }
 
+enum ProjectLayout {
+    Workspace,
+    Set { selected_config: bool },
+}
+
 fn project_tree(
-    target: &Target,
+    layout: ProjectLayout,
     dir: &Path,
     config: &config::Workspace,
-    selected_config: bool,
+    depth: Option<usize>,
 ) -> Result<Vec<MetaTreeNode>> {
-    match &target.set {
-        Some(_) => {
-            meta_core::worktree::set_project_tree(dir, config, target.depth, selected_config)
+    match layout {
+        ProjectLayout::Set { selected_config } => {
+            meta_core::worktree::set_project_tree(dir, config, depth, selected_config)
         }
-        None => config::walk_projects(dir, &config.projects, target.depth),
+        ProjectLayout::Workspace => config::walk_projects(dir, &config.projects, depth),
     }
 }
 
@@ -429,7 +434,11 @@ struct RootProject {
 fn list(target: &Target, start: &Path, selected_config: bool, inventory: bool) -> Result<Found> {
     let (workspace, config) = workspace(target)?;
     let dir = listed_in(target, &config);
-    let tree = project_tree(target, &dir, &config, selected_config)?;
+    let layout = match &target.set {
+        Some(_) => ProjectLayout::Set { selected_config },
+        None => ProjectLayout::Workspace,
+    };
+    let tree = project_tree(layout, &dir, &config, target.depth)?;
 
     // The remote of the workspace whose projects these are, not of the
     // repository the command runs in (a project's, from inside it); none
@@ -518,22 +527,29 @@ fn list(target: &Target, start: &Path, selected_config: bool, inventory: bool) -
 /// An independent workspace can live below a relocated set. The set root
 /// itself can also own new sets when it stands for itself. Never follow a
 /// member, an onward origin, or a matching owner with a missing workspace.
-fn inventory_primary(path: &Path, recorded: bool) -> Result<bool> {
-    let Some(workspace) = meta_core::worktree::Recursive::from(path)? else {
-        return Ok(false);
-    };
+fn inventory_primary(path: &Path, recorded: bool) -> Result<ProjectLayout> {
+    let workspace =
+        meta_core::worktree::Recursive::from(path)?.context("Missing primary workspace")?;
     if !workspace.in_set() {
-        return Ok(true);
+        return Ok(ProjectLayout::Workspace);
     }
-    if !recorded || workspace.dir != path {
-        return Ok(false);
-    }
+    anyhow::ensure!(
+        recorded && workspace.dir == path,
+        "Invalid primary set root"
+    );
     if let Some(owner) = meta_plugin::sets::owner(path)? {
-        if owner.set == path || owner.provider != "git" {
-            return Ok(false);
-        }
+        anyhow::ensure!(
+            owner.set != path && owner.provider == "git",
+            "Invalid primary set owner"
+        );
     }
-    Ok(meta_core::worktree::primary_dir(path)?.is_none())
+    anyhow::ensure!(
+        meta_core::worktree::primary_dir(path)?.is_none(),
+        "Primary workspace points to a worktree set"
+    );
+    Ok(ProjectLayout::Set {
+        selected_config: false,
+    })
 }
 
 /// Include only the declarations and realized checkout paths. Neither
@@ -571,15 +587,15 @@ fn linked_inventory(set: &mut ListedWorktree, context: &Target) -> Result<serde_
     let canonical = primary
         .canonicalize()
         .context("Cannot resolve primary workspace")?;
-    anyhow::ensure!(
-        if canonical == root {
-            owner.is_none()
-        } else {
-            inventory_primary(&canonical, owner.is_some())
-                .context("Cannot check primary workspace location")?
-        },
-        "Primary workspace points to a worktree set"
-    );
+    let layout = if canonical == root {
+        anyhow::ensure!(owner.is_none(), "Worktree set owns itself");
+        ProjectLayout::Set {
+            selected_config: false,
+        }
+    } else {
+        inventory_primary(&canonical, owner.is_some())
+            .context("Cannot check primary workspace location")?
+    };
     set.canonical_root = canonical
         .to_str()
         .context("Non-UTF-8 primary workspace")?
@@ -589,7 +605,7 @@ fn linked_inventory(set: &mut ListedWorktree, context: &Target) -> Result<serde_
     let config = config::Workspace::in_dir(&canonical)
         .context("Cannot load primary workspace manifest")?
         .context("Missing primary workspace manifest")?;
-    let tree = config::walk_projects(&canonical, &config.projects, context.depth)
+    let tree = project_tree(layout, &canonical, &config, context.depth)
         .context("Cannot read primary workspace declarations")?;
     let mut records = Vec::new();
     list_records(&tree, &canonical, &canonical, &mut records);

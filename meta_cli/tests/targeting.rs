@@ -584,6 +584,21 @@ fn inventory_accepts_a_layout_only_git_root_as_the_recorded_primary() {
         &table.ws,
         &["worktree", "add", "--detach", primary.to_str().unwrap()],
     );
+    // Outside projects are placed by name in a set. Leave that
+    // checkout absent, as it would be for a root-only selection.
+    fs::write(
+        primary.join(".meta.yaml"),
+        "projects:
+  a:
+    repo: https://example.org/a.git
+  b:
+    repo: https://example.org/b.git
+  shared:
+    repo: https://example.org/shared.git
+    path: ../shared-src
+",
+    )
+    .unwrap();
     let sets = base.join("other-sets");
     let made = table.meta(
         &primary,
@@ -604,10 +619,24 @@ fn inventory_accepts_a_layout_only_git_root_as_the_recorded_primary() {
         combined["inventory"]["canonical_root"],
         serde_json::json!(canonical)
     );
-    assert_eq!(
-        combined["inventory"]["projects"],
-        serde_json::json!([".", "a", "b"])
+    let listed = table.meta(
+        &primary,
+        "-A --json project list",
+        &[("META_PROJECT_INVENTORY", Path::new("0"))],
     );
+    assert!(listed.status.success(), "{}", text(&listed));
+    let declarations: Value = serde_json::from_slice(&listed.stdout).unwrap();
+    let paths: Vec<_> = declarations["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["project"].as_str().unwrap())
+        .collect();
+    assert_eq!(paths, [".", "a", "b", "shared"]);
+    let own = table.list_root(&primary, "1");
+    for inventory in [&combined["inventory"], &own["inventory"]] {
+        assert_eq!(inventory["projects"], serde_json::json!(paths));
+    }
 
     let refused = || {
         assert_eq!(

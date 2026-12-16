@@ -195,9 +195,12 @@ mod tests {
         );
         let admin = gitdir::linked(&root).unwrap().admin;
         let marker = root.join(".git");
-        let relative = Path::new("..")
-            .join("source")
-            .join(admin.strip_prefix(&source).unwrap());
+        // Git and the sandbox can spell the same Windows path differently.
+        let relative = Path::new("../source/.git/worktrees").join(admin.file_name().unwrap());
+        assert_eq!(
+            root.join(&relative).canonicalize().unwrap(),
+            admin.canonicalize().unwrap()
+        );
         std::fs::write(&marker, format!("gitdir: {}\n", relative.display())).unwrap();
         let members = discover_worktree_members_strict(&root).unwrap();
         assert_eq!(members[0].source_path, source.canonicalize().unwrap());

@@ -4,7 +4,7 @@
 use crate::invoke::{self, Target};
 use crate::report::Report;
 use crate::Cli;
-use anyhow::Result;
+use anyhow::{Context, Result};
 use meta_core::config::{self, MetaTreeNode};
 use meta_core::dependency_graph::{self, DependencyGraph};
 use meta_core::repo_filter::{repo_path, Candidate};
@@ -106,13 +106,12 @@ pub fn run(cli: &Cli, command: &ProjectCommands, report: &mut Report) -> Result<
             &workspace_target(cli, &start, "list")?,
             &start,
             cli.config.is_some(),
-            (cli.json
+            cli.json
                 && cli.all
                 && cli.depth.is_none()
                 && cli.config.is_none()
                 && std::env::var_os("META_PROJECT_INVENTORY").as_deref()
-                    == Some(std::ffi::OsStr::new("1")))
-            .then_some(cli),
+                    == Some(std::ffi::OsStr::new("1")),
         )?,
         ProjectCommands::Dependents { project } => {
             dependents(&workspace_target(cli, &start, "dependents")?, project)?
@@ -427,12 +426,7 @@ struct RootProject {
 /// `meta project list`: the projects of the config the command runs from
 /// (`start`; with -A, the outermost one's), and with -r those of the meta
 /// repos nested in it, as a tree; each a record, in the tree's order.
-fn list(
-    target: &Target,
-    start: &Path,
-    selected_config: bool,
-    inventory: Option<&Cli>,
-) -> Result<Found> {
+fn list(target: &Target, start: &Path, selected_config: bool, inventory: bool) -> Result<Found> {
     let (workspace, config) = workspace(target)?;
     let dir = listed_in(target, &config);
     let tree = project_tree(target, &dir, &config, selected_config)?;
@@ -442,8 +436,7 @@ fn list(
     // when the workspace is no repository
     // The opt-in membership reader only needs the manifest and checkout
     // paths. Avoid starting Git twice to decorate the root with its origin.
-    let root_repo = inventory
-        .is_none()
+    let root_repo = (!inventory)
         .then_some(&config.dir)
         .filter(|dir| matches!(meta_core::gitdir::common_dir(dir), Ok(Some(_))))
         .and_then(|dir| meta_core::git::remote_url(dir).ok().flatten());
@@ -454,7 +447,7 @@ fn list(
         text.pop();
     }
 
-    let worktree = target.set.as_ref().map(|set| {
+    let mut worktree = target.set.as_ref().map(|set| {
         // the workspace the set was made from, as its owner file says
         let canonical_root = meta_core::worktree::primary_dir(&set.dir)
             .ok()
@@ -473,12 +466,20 @@ fn list(
             name: set.name.clone(),
         }
     });
-    let inventory = inventory.zip(worktree.as_ref()).map(|(cli, set)| {
+    let inventory = worktree.as_mut().filter(|_| inventory).map(|set| {
         // Keep project-list success separate from strict checkout coverage.
         // A failed scan still identifies a linked set, even without a manifest.
-        match linked_inventory(cli, set, target) {
+        match linked_inventory(set, target) {
             Ok(value) => value,
-            Err(_) => serde_json::json!({"version":1,"status":"unavailable"}),
+            Err(error) => {
+                // Keep private manifest and record contents out of diagnostics.
+                // Only print the outer check, never its underlying error chain.
+                meta_plugin::out::warn(format!(
+                    "Linked inventory unavailable: {}",
+                    escape(&error.to_string())
+                ));
+                serde_json::json!({"version":1,"status":"unavailable"})
+            }
         }
     });
     let cwd = start.canonicalize().unwrap_or_else(|_| start.to_path_buf());
@@ -515,36 +516,62 @@ fn list(
 
 /// Include only the declarations and realized checkout paths. Neither
 /// branch status nor remote URLs are needed to check set membership.
-fn linked_inventory(
-    cli: &Cli,
-    set: &ListedWorktree,
-    context: &Target,
-) -> Result<serde_json::Value> {
+fn linked_inventory(set: &mut ListedWorktree, context: &Target) -> Result<serde_json::Value> {
     anyhow::ensure!(
         context.set.as_ref().is_some_and(|s| s.provider == "git"),
         "Not a Git worktree set"
     );
     let root = Path::new(&set.physical_root);
-    let actual = context.root.canonicalize()?;
+    let actual = context
+        .root
+        .canonicalize()
+        .context("Cannot resolve worktree root")?;
     anyhow::ensure!(
         actual == root && actual.file_name() == Some(std::ffi::OsStr::new(&set.name)),
         "Worktree root mismatch"
     );
-    let canonical = Path::new(&set.canonical_root);
-    meta_plugin::sets::validate_name(&set.name)?;
-    let target = invoke::target(cli, canonical)?;
-    // A set moved under a different .worktrees directory can be its
-    // own project root. Never follow a stale owner to another set.
+    meta_plugin::sets::validate_name(&set.name).context("Invalid worktree name")?;
+    // A matching owner is authoritative even if its primary vanished.
+    // Only layout-based sets may stand for themselves after relocation.
+    let owner = meta_plugin::sets::owner(root)
+        .context("Cannot read worktree owner")?
+        .filter(|owner| owner.set == root);
+    let primary = match &owner {
+        Some(owner) => {
+            anyhow::ensure!(
+                owner.provider == "git" && owner.workspace.is_absolute(),
+                "Invalid worktree owner"
+            );
+            owner.workspace.as_path()
+        }
+        None => Path::new(&set.canonical_root),
+    };
+    let canonical = primary
+        .canonicalize()
+        .context("Cannot resolve primary workspace")?;
     anyhow::ensure!(
-        (target.set.is_none() || canonical == root)
-            && target.root.canonicalize()? == canonical.canonicalize()?,
-        "Cannot resolve primary workspace"
+        if canonical == root {
+            owner.is_none()
+        } else {
+            meta_core::worktree::detect_worktree_location(&canonical)
+                .context("Cannot check primary workspace location")?
+                .is_none()
+        },
+        "Primary workspace points to a worktree set"
     );
-    let (primary, config) = workspace(&target)?;
-    let dir = listed_in(&target, &config);
-    let tree = project_tree(&target, &dir, &config, false)?;
+    set.canonical_root = canonical
+        .to_str()
+        .context("Non-UTF-8 primary workspace")?
+        .to_owned();
+    // -A selects every declaration below the recorded primary. Running
+    // target selection again here would climb out of a nested workspace.
+    let config = config::Workspace::in_dir(&canonical)
+        .context("Cannot load primary workspace manifest")?
+        .context("Missing primary workspace manifest")?;
+    let tree = config::walk_projects(&canonical, &config.projects, context.depth)
+        .context("Cannot read primary workspace declarations")?;
     let mut records = Vec::new();
-    list_records(&tree, &dir, &primary.root, &mut records);
+    list_records(&tree, &canonical, &canonical, &mut records);
     let mut projects = vec![String::from(".")];
     for row in records {
         anyhow::ensure!(
@@ -563,7 +590,8 @@ fn linked_inventory(
     // A malformed TTL emits a warning in the strict metadata listing.
     // Match consumers that reject a warning-bearing inventory.
     if let Some(record) = meta_core::set_record::find(root, members.iter().map(|m| &m.path)) {
-        meta_git::ttl::remaining(&record, chrono::Utc::now().timestamp())?;
+        meta_git::ttl::remaining(&record, chrono::Utc::now().timestamp())
+            .context("Invalid worktree record lifetime")?;
     }
     let repos = members
         .into_iter()
@@ -745,7 +773,7 @@ mod tests {
 
     /// The text `meta <options> project list` shows from `cwd`.
     fn listed(cwd: &Path, options: &[&str]) -> String {
-        list(&target(cwd, options), cwd, false, None).unwrap().text
+        list(&target(cwd, options), cwd, false, false).unwrap().text
     }
 
     /// The text `meta <options> project dependents <project>` shows from `cwd`.
@@ -911,7 +939,9 @@ mod tests {
         assert_eq!(envelope.error.map(|e| e.code), Some(ErrorCode::Conflict));
 
         // listed from inside the child, the root is still the workspace's
-        let rows = list(&target(&web, &[]), &web, false, None).unwrap().records;
+        let rows = list(&target(&web, &[]), &web, false, false)
+            .unwrap()
+            .records;
         assert_eq!(
             rows[0].data.as_ref().unwrap()["repo"],
             "https://example.invalid/ws.git"

@@ -442,11 +442,97 @@ fn project_inventory_is_opt_in_strict_and_does_not_start_the_plugin() {
     meta_core::set_record::write(&admin, &record).unwrap();
     let restored = read(&set.join("a"), "1");
     assert_eq!(restored.get("inventory").unwrap(), info);
-    fs::write(set.join("b/.git"), "invalid").unwrap();
-    let broken = read(&set.join("a"), "1");
+    fs::write(set.join("b/.git"), "invalid private gitfile value").unwrap();
+    let output = table.meta(
+        &set.join("a"),
+        "-A --json project list",
+        &[("META_PROJECT_INVENTORY", Path::new("1"))],
+    );
+    assert!(output.status.success(), "{}", text(&output));
+    let warning = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        warning.contains("Cannot validate linked checkout") && warning.contains("b/.git"),
+        "{warning}"
+    );
+    assert!(!warning.contains("private gitfile value") && !warning.contains("not for projection"));
+    let listing: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let broken = listing.pointer("/results/0/data").unwrap();
     assert_eq!(
         broken.get("inventory").unwrap(),
         &serde_json::json!({"version":1,"status":"unavailable"})
     );
     assert!(table.requests().is_empty());
+}
+
+#[test]
+fn inventory_starts_at_the_nested_workspace_that_created_the_set() {
+    let table = Table::new();
+    let outer = table
+        .sandbox
+        .workspace(&table.sandbox.work().join("outer"))
+        .nested("platform", |inner| inner.repo("service"))
+        .build();
+    let primary = outer.join("platform");
+    let made = table.meta(&primary, "git worktree create feature --repo service", &[]);
+    assert!(made.status.success(), "{}", text(&made));
+    let set = primary.join(".worktrees/feature");
+    let assert_nested = || {
+        let listing = table.list_root(&set.join("service"), "1");
+        let canonical = serde_json::json!(primary.canonicalize().unwrap());
+        assert_eq!(listing["inventory"]["status"], "observed", "{listing}");
+        assert_eq!(listing["inventory"]["canonical_root"], canonical);
+        assert_eq!(listing["worktree"]["canonical_root"], canonical);
+        assert_eq!(
+            listing["inventory"]["projects"],
+            serde_json::json!([".", "service"])
+        );
+    };
+    assert_nested();
+    // Both wire fields must be resolved even if the owner names a symlink.
+    let alias = table.sandbox.work().join("platform-alias");
+    std::os::unix::fs::symlink(&primary, &alias).unwrap();
+    meta_plugin::sets::create(&set, "git", &alias).unwrap();
+    assert_nested();
+}
+
+#[test]
+fn inventory_does_not_replace_a_missing_recorded_primary_with_the_set() {
+    let table = Table::new();
+    let base = table.sandbox.work();
+    let primary = table
+        .sandbox
+        .workspace(&base.join("primary"))
+        .repo("child")
+        .build();
+    // A separate Git directory keeps every backlink valid after the
+    // primary checkout goes away. Only the missing owner breaks the scan.
+    let admin = base.join("separate.git");
+    table.sandbox.git(
+        &primary,
+        &["init", "--separate-git-dir", admin.to_str().unwrap()],
+    );
+    let set = base.join("elsewhere/.worktrees/feature");
+    fs::create_dir_all(set.parent().unwrap()).unwrap();
+    table.sandbox.git(
+        &primary,
+        &["worktree", "add", "--detach", set.to_str().unwrap()],
+    );
+    meta_plugin::sets::create(&set, "git", &primary).unwrap();
+    assert_eq!(
+        table.list_root(&set, "1")["inventory"]["status"],
+        "observed"
+    );
+    fs::rename(&primary, base.join("removed")).unwrap();
+    assert_eq!(
+        table.list_root(&set, "1")["inventory"],
+        serde_json::json!({"version": 1, "status": "unavailable"})
+    );
+    // With no matching owner the same linked checkout is layout-only.
+    fs::remove_file(set.parent().unwrap().join(".meta-sets/feature.json")).unwrap();
+    let standalone = table.list_root(&set, "1");
+    assert_eq!(standalone["inventory"]["status"], "observed");
+    assert_eq!(
+        standalone["inventory"]["canonical_root"],
+        serde_json::json!(set.canonicalize().unwrap())
+    );
 }

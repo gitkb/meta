@@ -119,11 +119,20 @@ fn strict_members(task_dir: &Path, budget: usize) -> Result<Vec<WorktreeMemberIn
                     .with_context(|| format!("Cannot inspect {}", escape_path(&git_file)))
             }
         };
-        if !metadata.is_file() || !scanned.member(task_dir, path)? {
+        if !metadata.is_file()
+            || !scanned
+                .member(task_dir, path)
+                .with_context(|| format!("Cannot verify membership of {}", escape_path(path)))?
+        {
             continue;
         }
-        gitdir::linked(path)?;
-        let source_path = source_repo(path)?;
+        // A gitfile or record may contain private paths. Give callers a
+        // checkout-specific outer diagnostic without echoing those fields.
+        gitdir::linked(path).with_context(|| {
+            format!("Cannot validate linked checkout {}", escape_path(&git_file))
+        })?;
+        let source_path = source_repo(path)
+            .with_context(|| format!("Cannot resolve source of {}", escape_path(path)))?;
         let alias = if path == task_dir {
             ".".to_string()
         } else {

@@ -128,10 +128,10 @@ fn strict_members(task_dir: &Path, budget: usize) -> Result<Vec<WorktreeMemberIn
         }
         // A gitfile or record may contain private paths. Give callers a
         // checkout-specific outer diagnostic without echoing those fields.
-        gitdir::linked(path).with_context(|| {
+        let (_, target) = gitdir::linked_with_target(path).with_context(|| {
             format!("Cannot validate linked checkout {}", escape_path(&git_file))
         })?;
-        let source_path = source_repo(path)
+        let source_path = source_from_target(path, target)
             .with_context(|| format!("Cannot resolve source of {}", escape_path(path)))?;
         let alias = if path == task_dir {
             ".".to_string()
@@ -156,6 +156,10 @@ fn strict_members(task_dir: &Path, budget: usize) -> Result<Vec<WorktreeMemberIn
 pub fn source_repo(checkout: &Path) -> Result<PathBuf> {
     let target = gitdir::read_gitfile(checkout)?
         .with_context(|| format!("{} has no .git file", escape_path(checkout)))?;
+    source_from_target(checkout, target)
+}
+
+fn source_from_target(checkout: &Path, target: PathBuf) -> Result<PathBuf> {
     let admin = if target.is_absolute() {
         target
     } else {
@@ -179,6 +183,38 @@ pub fn source_repo(checkout: &Path) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn strict_inventory_uses_the_validated_gitfile_for_source_identity() {
+        let sandbox = meta_plugin::testing::isolated!();
+        let root = sandbox.work().join("set");
+        let source = sandbox.work().join("source");
+        sandbox.repo(&source);
+        sandbox.git(
+            &source,
+            &["worktree", "add", "-qb", "example", root.to_str().unwrap()],
+        );
+        let admin = gitdir::linked(&root).unwrap().admin;
+        let marker = root.join(".git");
+        let relative = Path::new("..")
+            .join("source")
+            .join(admin.strip_prefix(&source).unwrap());
+        std::fs::write(&marker, format!("gitdir: {}\n", relative.display())).unwrap();
+        let members = discover_worktree_members_strict(&root).unwrap();
+        assert_eq!(members[0].source_path, source.canonicalize().unwrap());
+
+        let (_, validated) = gitdir::linked_with_target(&root).unwrap();
+        std::fs::write(&marker, "gitdir: ../other/.git/worktrees/set\n").unwrap();
+        assert_eq!(
+            source_from_target(&root, validated).unwrap(),
+            members[0].source_path
+        );
+        assert!(discover_worktree_members_strict(&root).is_err());
+
+        std::fs::write(&marker, format!("gitdir: {}\n", admin.display())).unwrap();
+        std::fs::write(admin.join("gitdir"), source.join(".git").to_str().unwrap()).unwrap();
+        assert!(discover_worktree_members_strict(&root).is_err());
+    }
+
     #[test]
     fn strict_budget_counts_entries_but_excludes_git_and_nested_sets() {
         let sandbox = meta_plugin::testing::isolated!();

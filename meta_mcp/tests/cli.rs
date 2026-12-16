@@ -493,7 +493,6 @@ fn a_running_call_can_be_cancelled_and_others_are_answered_meanwhile() {
             serde_json::json!({"jsonrpc": "2.0", "method": "notifications/cancelled",
             "params": {"requestId": 2, "reason": "test"}}),
         );
-        drop(send);
         drop(stdin);
         assert!(
             replies.next().is_none(),

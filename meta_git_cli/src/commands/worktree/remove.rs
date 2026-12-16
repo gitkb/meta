@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use colored::*;
-use meta_core::set_record as record;
+use meta_git::set_record as record;
 use meta_plugin::display::{escape, escape_path};
 use meta_plugin::outln;
 use meta_plugin::{Ctx, ProjectResult, Request, Response};
@@ -194,7 +194,7 @@ pub(crate) fn remove_set(
     let mut made: Vec<(std::path::PathBuf, String)> = Vec::new();
     let mut left: Vec<(std::path::PathBuf, String)> = Vec::new();
     for member in &check.members {
-        let Ok(linked) = meta_core::gitdir::linked(&member.path) else {
+        let Ok(linked) = meta_git::gitdir::linked(&member.path) else {
             continue;
         };
         let git_dir = linked
@@ -204,7 +204,7 @@ pub(crate) fn remove_set(
         match record::created_branch(&linked.admin) {
             Some(branch) => made.push((git_dir, branch)),
             None => {
-                if let Ok(Some(branch)) = meta_core::git::current_branch(&member.path) {
+                if let Ok(Some(branch)) = meta_git::git::current_branch(&member.path) {
                     left.push((git_dir, branch));
                 }
             }
@@ -224,7 +224,7 @@ pub(crate) fn remove_set(
     let mut branches: Vec<BranchReport> = made
         .into_iter()
         .filter_map(|(git_dir, branch)| {
-            let wait = (!preview).then_some(meta_core::git::RepoLock::WAIT);
+            let wait = (!preview).then_some(meta_git::git::RepoLock::WAIT);
             let (action, reason) = match branch_fate(&git_dir, &branch, wait) {
                 BranchFate::Deleted => ("deleted", None),
                 BranchFate::Gone => return None,
@@ -329,7 +329,7 @@ enum BranchFate {
 /// reflog holds (reset, amended or rebased away) are not kept: git counts
 /// them discarded and expires them itself.
 fn branch_fate(git_dir: &std::path::Path, branch: &str, wait: Option<Duration>) -> BranchFate {
-    use meta_core::git::unpushed;
+    use meta_git::git::unpushed;
     let commits = |count: usize| match count {
         1 => "1 commit".to_string(),
         n => format!("{n} commits"),
@@ -364,7 +364,7 @@ fn branch_fate(git_dir: &std::path::Path, branch: &str, wait: Option<Duration>) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use meta_core::git::RepoLock;
+    use meta_git::git::RepoLock;
 
     /// Two removes deleting branches `a` and `b` that hold the same commit,
     /// and no other ref does, at once: one of them is kept, every time.
@@ -373,7 +373,7 @@ mod tests {
         let sandbox = meta_plugin::testing::isolated!();
         let repo = sandbox.repo(&sandbox.work());
         let git_dir = repo.join(".git").canonicalize().unwrap();
-        let git = |args: &[&str]| meta_core::git::run(&repo, args).unwrap().trim().to_string();
+        let git = |args: &[&str]| meta_git::git::run(&repo, args).unwrap().trim().to_string();
         for i in 0..20 {
             let sha = git(&[
                 "commit-tree",
@@ -398,7 +398,7 @@ mod tests {
             let left = git(&["branch", "--list", "a", "b"]);
             assert_eq!(left.lines().count(), 1, "round {i}: left {left:?}");
             for branch in ["a", "b"] {
-                let _ = meta_core::git::run(&repo, ["branch", "-D", branch]);
+                let _ = meta_git::git::run(&repo, ["branch", "-D", branch]);
             }
         }
     }
@@ -411,7 +411,7 @@ mod tests {
         let sandbox = meta_plugin::testing::isolated!();
         let repo = sandbox.repo(&sandbox.work());
         let git_dir = repo.join(".git").canonicalize().unwrap();
-        meta_core::git::run(&repo, ["branch", "a"]).unwrap();
+        meta_git::git::run(&repo, ["branch", "a"]).unwrap();
         let held = RepoLock::take(&git_dir, RepoLock::WAIT).unwrap();
         let wait = Some(std::time::Duration::from_millis(50));
         assert!(matches!(branch_fate(&git_dir, "a", wait),
@@ -421,7 +421,7 @@ mod tests {
             branch_fate(&git_dir, "a", wait),
             BranchFate::Deleted
         ));
-        let git = |args: &[&str]| meta_core::git::run(&repo, args).unwrap().trim().to_string();
+        let git = |args: &[&str]| meta_git::git::run(&repo, args).unwrap().trim().to_string();
         let (head, sha) = (
             git(&["rev-parse", "HEAD"]),
             git(&["commit-tree", "HEAD^{tree}"]),

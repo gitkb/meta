@@ -641,8 +641,9 @@ fn run_cli() -> Result<()> {
     // Check for orphaned nested meta repo and warn the user
     check_and_warn_orphan();
 
-    // Where plugins are; nothing is started until a command needs one
-    let subprocess_plugins = SubprocessPluginManager::new(cli.verbose)?;
+    // Only commands that use plugins need to walk project roots and PATH.
+    // In particular, project list already discovers the workspace itself.
+    let plugins = || SubprocessPluginManager::new(cli.verbose);
 
     if let Some(tag) = cli.tag.as_deref() {
         Filters::tags(tag)?;
@@ -654,8 +655,8 @@ fn run_cli() -> Result<()> {
     });
     running(&report.command);
     match &cli.command {
-        None => help_message(&cli, &help_with_plugins(&subprocess_plugins), &mut report)?,
-        Some(Commands::Help { command }) => help(&cli, command, &subprocess_plugins, &mut report)?,
+        None => help_message(&cli, &help_with_plugins(&plugins()?), &mut report)?,
+        Some(Commands::Help { command }) => help(&cli, command, &plugins()?, &mut report)?,
         Some(Commands::Context(args)) => {
             let workspace = Workspace::find(&cli.start_dir()?, cli.config.as_ref())?
                 .ok_or_else(project::not_a_workspace)?;
@@ -699,12 +700,12 @@ fn run_cli() -> Result<()> {
             &args.command,
             cli.mode(),
             cli.json,
-            &subprocess_plugins,
+            &plugins()?,
             &mut report,
         )?,
         Some(Commands::Exec(args)) => invoke::exec(&cli, &args.command, &mut report)?,
         Some(Commands::Project(args)) => project::run(&cli, &args.command, &mut report)?,
-        Some(Commands::External(args)) => external(&cli, args, &subprocess_plugins, &mut report)?,
+        Some(Commands::External(args)) => external(&cli, args, &plugins()?, &mut report)?,
     }
     report.finish(cli.show(), cli.silent, &fields)
 }

@@ -53,7 +53,7 @@ impl Workspace {
         };
         let mut repos = Vec::new();
         for path in paths {
-            match meta_core::gitdir::common_dir(&path) {
+            match meta_git::gitdir::common_dir(&path) {
                 Ok(Some(git_dir)) => repos.push(git_dir),
                 Ok(None) => {}
                 Err(e) => unreadable.push((path, e)),

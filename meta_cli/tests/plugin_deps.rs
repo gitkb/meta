@@ -4,7 +4,6 @@
 //! named, shrinks to nothing.
 
 #![expect(
-    clippy::string_slice,
     clippy::disallowed_methods,
     reason = "test helpers: a panic is a failed test, and the test runs cargo"
 )]
@@ -13,8 +12,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Each plugin package, and the meta crates it may still depend on.
 const ALLOWED: &[(&str, &[&str])] = &[
-    // meta_core's git, gitdir and set_record move into meta-git in PR 7
-    ("meta_git_cli", &["meta_core"]),
+    // The Git library is shared with the host but cannot reach the host.
+    ("meta_git_cli", &[]),
+    ("meta_git", &[]),
     // deleted in PR 5a
     ("meta_rust_cli", &[]),
     // becomes a plugin built on the index in PR 10
@@ -23,9 +23,6 @@ const ALLOWED: &[(&str, &[&str])] = &[
 
 /// meta's own crates, none of which a plugin may reach but as allowed.
 const META: &[&str] = &["meta", "meta_core", "loop_lib"];
-
-/// The meta_core modules meta-git may use until PR 7.
-const GIT_MODULES: &[&str] = &["git", "gitdir", "set_record"];
 
 #[test]
 fn plugins_depend_only_on_the_sdk() {
@@ -96,9 +93,8 @@ fn plugins_depend_only_on_the_sdk() {
             .collect();
         assert!(bad.is_empty(), "{plugin} depends on {bad:?}");
     }
-    // meta-git uses three modules of meta_core, no more
+    // Keep even test-only uses of host helpers outside the plugin sources.
     let src = concat!(env!("CARGO_MANIFEST_DIR"), "/../meta_git_cli/src");
-    let mut used = BTreeSet::new();
     let mut dirs = vec![std::path::PathBuf::from(src)];
     while let Some(dir) = dirs.pop() {
         for entry in std::fs::read_dir(dir).unwrap() {
@@ -108,27 +104,11 @@ fn plugins_depend_only_on_the_sdk() {
                 continue;
             }
             let text = std::fs::read_to_string(&path).unwrap();
-            for (at, word) in text.match_indices("meta_core::") {
-                let rest = &text[at + word.len()..];
-                let names: &str = match rest.strip_prefix('{') {
-                    Some(list) => list.split('}').next().unwrap(),
-                    None => rest
-                        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-                        .next()
-                        .unwrap(),
-                };
-                for name in names.split(',') {
-                    let module = name.trim().split("::").next().unwrap().trim();
-                    if !module.is_empty() {
-                        used.insert(module.to_string());
-                    }
-                }
-            }
+            assert!(
+                !text.contains("meta_core::"),
+                "{} references meta_core",
+                path.display()
+            );
         }
     }
-    let extra: Vec<&String> = used
-        .iter()
-        .filter(|m| !GIT_MODULES.contains(&m.as_str()))
-        .collect();
-    assert!(extra.is_empty(), "meta-git uses meta_core::{extra:?}");
 }

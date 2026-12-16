@@ -6,14 +6,14 @@
 
 use std::path::PathBuf;
 
+// Preserve the public Git types while the plugin uses the library directly.
+pub use meta_git::{git, gitdir, set_record};
+
 pub mod config;
 pub mod data_dir;
 pub mod dependency_graph;
-pub mod git;
-pub mod gitdir;
 pub mod query;
 pub mod repo_filter;
-pub mod set_record;
 pub mod store;
 pub mod worktree;
 

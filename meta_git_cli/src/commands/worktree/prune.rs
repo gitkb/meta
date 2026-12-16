@@ -7,7 +7,7 @@ use meta_plugin::{Ctx, ProjectResult, Request, Response};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use meta_core::set_record::{self as record, SetRecord};
+use meta_git::set_record::{self as record, SetRecord};
 
 use crate::worktree::hooks::fire_post_prune;
 use crate::worktree::safety::{check_worktree_removal, delete_checked_set};

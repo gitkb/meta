@@ -232,7 +232,7 @@ pub(crate) fn establish_contacted(contacted: &[RepoUrl]) -> SshMasters {
 /// `url` itself where git can't say.
 fn contacted(url: &RepoUrl, dir: &Path) -> RepoUrl {
     let out = meta_plugin::process::output(
-        meta_core::git::git(dir)
+        meta_git::git::git(dir)
             .arg("ls-remote")
             .arg("--get-url")
             .arg(url.as_git_arg()),
@@ -290,8 +290,8 @@ pub(crate) fn remote_mismatches(workspace: &Listing) -> Option<String> {
             let dir = workspace.dir.join(&project.path);
             // only a repository has an origin (`project check` names the
             // others)
-            meta_core::gitdir::common_dir(&dir).ok()??;
-            let actual = meta_core::git::remote_url(&dir).ok()??;
+            meta_git::gitdir::common_dir(&dir).ok()??;
+            let actual = meta_git::git::remote_url(&dir).ok()??;
             (!actual.same_repository(expected)).then_some((project, expected, actual))
         })
         .collect();

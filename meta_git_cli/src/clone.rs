@@ -142,7 +142,7 @@ pub(crate) fn execute_git_clone(
     // progress, on stderr beside the clones' own: meta shows a plugin's
     // stdout only once it ends
     errln!("Cloning meta repository: {url}");
-    let mut clone_cmd = meta_core::git::git(cwd);
+    let mut clone_cmd = meta_git::git::git(cwd);
     clone_cmd.arg("clone");
     clone_cmd.args(
         clone_argv(url.as_git_arg().to_string_lossy().into_owned())

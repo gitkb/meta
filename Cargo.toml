@@ -4,6 +4,7 @@ members = [
     "loop_lib",
     "meta_cli",
     "meta_core",
+    "meta_git",
     "meta_git_cli",
     "meta_mcp",
     "meta_plugin",
@@ -21,6 +22,7 @@ repository = "https://github.com/gitkb/meta"
 [workspace.dependencies]
 loop_lib = { path = "loop_lib" }
 meta_core = { path = "meta_core" }
+meta_git = { path = "meta_git" }
 meta_plugin = { path = "meta_plugin" }
 anyhow = "1"
 chrono = { version = "0.4", features = ["serde"] }

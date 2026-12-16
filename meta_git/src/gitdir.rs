@@ -213,8 +213,15 @@ fn repair_advice(checkout: &Path) -> String {
 /// directory, and a `gitdir` that points back at this checkout. A
 /// `--separate-git-dir` checkout, a submodule or a moved worktree fails.
 pub fn linked(checkout: &Path) -> anyhow::Result<Linked> {
-    let admin = gitfile_target(checkout)?
+    Ok(linked_with_target(checkout)?.0)
+}
+
+/// Return the original spelling too. Inventory resolves relative targets but
+/// preserves absolute ones, and must use the same pointer we validated.
+pub(crate) fn linked_with_target(checkout: &Path) -> anyhow::Result<(Linked, PathBuf)> {
+    let target = read_gitfile(checkout)?
         .with_context(|| format!("{} has no .git file", escape_path(checkout)))?;
+    let admin = checkout.join(&target);
     anyhow::ensure!(
         admin.join("HEAD").is_file(),
         "its git metadata {} is missing; was the repository moved or deleted?{}",
@@ -251,7 +258,7 @@ pub fn linked(checkout: &Path) -> anyhow::Result<Linked> {
          repository)",
         escape_path(&admin)
     );
-    Ok(Linked { admin, common })
+    Ok((Linked { admin, common }, target))
 }
 
 #[cfg(test)]

@@ -2,7 +2,7 @@
 //! it instead of quietly starting a new branch of the same name.
 
 use anyhow::Result;
-use meta_core::git::{git, lookup, no_prompts, wait_at_most};
+use meta_git::git::{git, lookup, no_prompts, wait_at_most};
 use meta_plugin::display::escape;
 use meta_plugin::process;
 use meta_plugin::Ctx;

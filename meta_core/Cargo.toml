@@ -9,6 +9,7 @@ description = "The workspace domain meta and its plugins share: config, repo sel
 [dependencies]
 meta_plugin = { workspace = true, features = ["sets"] }
 anyhow.workspace = true
+meta_git.workspace = true
 dirs.workspace = true
 log.workspace = true
 serde.workspace = true

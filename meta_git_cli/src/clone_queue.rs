@@ -1,6 +1,6 @@
 use crate::here::Listing;
 use log::debug;
-use meta_core::gitdir::Checkout;
+use meta_git::gitdir::Checkout;
 use meta_plugin::RepoUrl;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -499,7 +499,7 @@ fn below(above: &[MetaRepo], this: MetaRepo) -> Arc<[MetaRepo]> {
 /// The origin URL of the repository at `dir`, if it is one and has one.
 fn origin(dir: &Path) -> Option<RepoUrl> {
     match Checkout::of(dir) {
-        Checkout::Repo { .. } => meta_core::git::remote_url(dir).ok().flatten(),
+        Checkout::Repo { .. } => meta_git::git::remote_url(dir).ok().flatten(),
         _ => None,
     }
 }

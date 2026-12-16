@@ -14,7 +14,7 @@ use crate::worktree::scan::{
 };
 use crate::worktree::ttl;
 use crate::worktree::types::ListRepoEntry;
-use meta_core::set_record::{self as record, SetRecord};
+use meta_git::set_record::{self as record, SetRecord};
 use meta_plugin::duration::format_duration;
 
 use super::cli_types::ListArgs;
@@ -76,7 +76,7 @@ fn repo_entries(
                 // a branch git can't read is shown as by git for a detached
                 // HEAD; the status says when a checkout can't be read
                 branch: status.as_ref().map(|_| {
-                    meta_core::git::current_branch(&repo.path)
+                    meta_git::git::current_branch(&repo.path)
                         .ok()
                         .flatten()
                         .unwrap_or_else(|| "HEAD".to_string())

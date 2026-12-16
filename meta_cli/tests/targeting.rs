@@ -536,3 +536,39 @@ fn inventory_does_not_replace_a_missing_recorded_primary_with_the_set() {
         serde_json::json!(set.canonicalize().unwrap())
     );
 }
+
+#[test]
+fn inventory_preserves_bare_root_remote() {
+    let table = Table::new();
+    let bare = table.sandbox.work().join("bare");
+    fs::create_dir_all(&bare).unwrap();
+    table.sandbox.git(&bare, &["init", "--bare"]);
+    let remote = "https://example.org/bare.git";
+    table
+        .sandbox
+        .git(&bare, &["config", "remote.origin.url", remote]);
+    fs::write(bare.join(".meta.yaml"), "projects: {}\n").unwrap();
+    for version in ["0", "1"] {
+        assert_eq!(table.list_root(&bare, version)["repo"], remote);
+    }
+}
+
+#[test]
+fn inventory_recognizes_an_independent_primary_inside_a_layout_only_set() {
+    let table = Table::new();
+    let path = table.sandbox.work().join("relocated/.worktrees/old/clone");
+    let primary = table.sandbox.workspace(&path).repo("service").build();
+    let sets = table.sandbox.work().join("independent-sets");
+    let made = table.meta(
+        &primary,
+        "git worktree create feature --repo service",
+        &[("META_WORKTREES", &sets)],
+    );
+    assert!(made.status.success(), "{}", text(&made));
+    let listing = table.list_root(&sets.join("feature/service"), "1");
+    assert_eq!(listing["inventory"]["status"], "observed", "{listing}");
+    assert_eq!(
+        listing["inventory"]["canonical_root"],
+        serde_json::json!(primary.canonicalize().unwrap())
+    );
+}

@@ -434,9 +434,10 @@ fn list(target: &Target, start: &Path, selected_config: bool, inventory: bool) -
     // The remote of the workspace whose projects these are, not of the
     // repository the command runs in (a project's, from inside it); none
     // when the workspace is no repository
-    // The opt-in membership reader only needs the manifest and checkout
-    // paths. Avoid starting Git twice to decorate the root with its origin.
-    let root_repo = (!inventory)
+    // Membership readers see a checkout's .git directly. Bare roots lack
+    // that marker, so retain their origin without probing ordinary roots.
+    let bare_root = target.set.is_none() && meta_core::gitdir::looks_like_git_dir(&config.dir);
+    let root_repo = (!inventory || bare_root)
         .then_some(&config.dir)
         .filter(|dir| matches!(meta_core::gitdir::common_dir(dir), Ok(Some(_))))
         .and_then(|dir| meta_core::git::remote_url(dir).ok().flatten());
@@ -553,9 +554,11 @@ fn linked_inventory(set: &mut ListedWorktree, context: &Target) -> Result<serde_
         if canonical == root {
             owner.is_none()
         } else {
-            meta_core::worktree::detect_worktree_location(&canonical)
+            // An independent workspace can live below a relocated set.
+            // Reject actual members using the same scope as recursive reads.
+            meta_core::worktree::Recursive::from(&canonical)
                 .context("Cannot check primary workspace location")?
-                .is_none()
+                .is_some_and(|workspace| !workspace.in_set())
         },
         "Primary workspace points to a worktree set"
     );

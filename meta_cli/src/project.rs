@@ -515,6 +515,27 @@ fn list(target: &Target, start: &Path, selected_config: bool, inventory: bool) -
     })
 }
 
+/// An independent workspace can live below a relocated set. The set root
+/// itself can also own new sets when it stands for itself. Never follow a
+/// member, an onward origin, or a matching owner with a missing workspace.
+fn inventory_primary(path: &Path, recorded: bool) -> Result<bool> {
+    let Some(workspace) = meta_core::worktree::Recursive::from(path)? else {
+        return Ok(false);
+    };
+    if !workspace.in_set() {
+        return Ok(true);
+    }
+    if !recorded || workspace.dir != path {
+        return Ok(false);
+    }
+    if let Some(owner) = meta_plugin::sets::owner(path)? {
+        if owner.set == path || owner.provider != "git" {
+            return Ok(false);
+        }
+    }
+    Ok(meta_core::worktree::primary_dir(path)?.is_none())
+}
+
 /// Include only the declarations and realized checkout paths. Neither
 /// branch status nor remote URLs are needed to check set membership.
 fn linked_inventory(set: &mut ListedWorktree, context: &Target) -> Result<serde_json::Value> {
@@ -554,11 +575,8 @@ fn linked_inventory(set: &mut ListedWorktree, context: &Target) -> Result<serde_
         if canonical == root {
             owner.is_none()
         } else {
-            // An independent workspace can live below a relocated set.
-            // Reject actual members using the same scope as recursive reads.
-            meta_core::worktree::Recursive::from(&canonical)
+            inventory_primary(&canonical, owner.is_some())
                 .context("Cannot check primary workspace location")?
-                .is_some_and(|workspace| !workspace.in_set())
         },
         "Primary workspace points to a worktree set"
     );

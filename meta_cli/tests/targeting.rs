@@ -572,3 +572,57 @@ fn inventory_recognizes_an_independent_primary_inside_a_layout_only_set() {
         serde_json::json!(primary.canonicalize().unwrap())
     );
 }
+
+#[test]
+fn inventory_accepts_a_layout_only_git_root_as_the_recorded_primary() {
+    let table = Table::new();
+    let base = table.sandbox.work();
+    let relocated = base.join("relocated");
+    let primary = relocated.join(".worktrees/old");
+    fs::create_dir_all(primary.parent().unwrap()).unwrap();
+    table.sandbox.git(
+        &table.ws,
+        &["worktree", "add", "--detach", primary.to_str().unwrap()],
+    );
+    let sets = base.join("other-sets");
+    let made = table.meta(
+        &primary,
+        "git worktree create next --repo . --no-deps",
+        &[("META_WORKTREES", &sets)],
+    );
+    assert!(made.status.success(), "{}", text(&made));
+    let next = sets.join("next");
+    let canonical = primary.canonicalize().unwrap();
+    let separate = table.list_root(&next, "0");
+    assert_eq!(
+        Path::new(separate["worktree"]["canonical_root"].as_str().unwrap()),
+        canonical
+    );
+    let combined = table.list_root(&next, "1");
+    assert_eq!(combined["inventory"]["status"], "observed", "{combined}");
+    assert_eq!(
+        combined["inventory"]["canonical_root"],
+        serde_json::json!(canonical)
+    );
+    assert_eq!(
+        combined["inventory"]["projects"],
+        serde_json::json!([".", "a", "b"])
+    );
+
+    let refused = || {
+        assert_eq!(
+            table.list_root(&next, "1")["inventory"],
+            serde_json::json!({"version":1,"status":"unavailable"})
+        )
+    };
+    // An enclosing workspace supplies an onward origin even without an owner.
+    let manifest = relocated.join(".meta.yaml");
+    fs::write(&manifest, "projects: {}\n").unwrap();
+    refused();
+    fs::remove_file(manifest).unwrap();
+    // A matching owner remains authoritative even when its source has gone.
+    meta_plugin::sets::create(&primary, "git", &base.join("missing")).unwrap();
+    refused();
+    meta_plugin::sets::create(&primary, "git", &table.ws).unwrap();
+    refused();
+}

@@ -10,10 +10,30 @@ Most multi-repo tools solve the *cloning* problem. Meta solves the *working* pro
 
 ## Get started with your coding agent
 
-Open your coding agent in the directory you want to work in and paste this prompt.
+Open your coding agent in the directory you want to work in and copy either prompt.
+
+**Set up Meta**
 
 ```text
-Check for Meta with meta --version and install it if needed using https://github.com/gitkb/meta. If Meta's skills are missing, run meta init skills. Then ask if I want to create a new Meta workspace. If I do, ask whether I'm starting with a list of existing repositories or a monorepo I want to split into separate repositories. Help me set up the workspace and show me the migration plan before splitting a monorepo.
+Check for Meta with meta --version and install it if needed
+using https://github.com/gitkb/meta. If Meta's skills are
+missing, run meta init skills. Then ask if I want to create a
+new Meta workspace. If I do, ask whether I'm starting with a
+list of existing repositories or a monorepo I want to split into
+separate repositories. Help me set up the workspace and show me
+the migration plan before splitting a monorepo.
+```
+
+**Use Meta for development**
+
+```text
+Do the work below in a new Meta worktree set. Use meta git
+worktree create with --repo for each repo that needs changes.
+Use the set name as the branch name in every repo. Make and test
+the changes inside the set and summarize what changed in each
+repo.
+
+[Describe the work here]
 ```
 
 ## Install

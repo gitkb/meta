@@ -10,17 +10,24 @@ Most multi-repo tools solve the *cloning* problem. Meta solves the *working* pro
 
 ## Get started with your coding agent
 
-Open your coding agent in the directory you want to work in and paste this prompt.
+Open your coding agent in the directory you want to work in and paste the prompt you need.
+
+**Install Meta and its skills**
 
 ```text
-Help me get started with Meta in this directory. Check with meta --version.
-If Meta is missing, install it using the command for my platform at
+Check whether Meta is installed with meta --version. If it is missing,
+install it using the command for my platform at
 https://github.com/gitkb/meta and verify it with meta --version. Then run
 meta init skills to install Meta's agent skills.
+```
 
-If this is already a Meta workspace, run meta project list and meta git status
-to show me what's here. Otherwise, ask which repositories I want to manage
-and help me create .meta.yaml and .gitignore, keeping any existing clones.
+**Set up or inspect a workspace**
+
+```text
+Help me use Meta in this project. If this directory is already in a Meta
+workspace, run meta project list and meta git status to show me what's here.
+Otherwise, ask which repositories I want to manage and help me create
+.meta.yaml and .gitignore, keeping any existing clones.
 ```
 
 ## Install

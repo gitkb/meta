@@ -47,6 +47,12 @@ brew install gitkb/tap/meta-cli
 irm https://raw.githubusercontent.com/gitkb/meta/main/install.ps1 | iex
 ```
 
+Initialize skills for your agents.
+
+```
+meta init skills
+```
+
 ## Demos
 
 <p align="center">

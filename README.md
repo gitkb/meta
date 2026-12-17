@@ -15,19 +15,13 @@ Open your coding agent in the directory you want to work in and paste the prompt
 **Install Meta and its skills**
 
 ```text
-Check whether Meta is installed with meta --version. If it is missing,
-install it using the command for my platform at
-https://github.com/gitkb/meta and verify it with meta --version. Then run
-meta init skills to install Meta's agent skills.
+Check whether Meta is installed with meta --version. If it is missing, install it using the command for my platform at https://github.com/gitkb/meta and verify it with meta --version. Then run meta init skills to install Meta's agent skills.
 ```
 
 **Set up or inspect a workspace**
 
 ```text
-Help me use Meta in this project. If this directory is already in a Meta
-workspace, run meta project list and meta git status to show me what's here.
-Otherwise, ask which repositories I want to manage and help me create
-.meta.yaml and .gitignore, keeping any existing clones.
+Help me use Meta in this project. If this directory is already in a Meta workspace, run meta project list and meta git status to show me what's here. Otherwise, ask which repositories I want to manage and help me create .meta.yaml and .gitignore, keeping any existing clones.
 ```
 
 ## Install

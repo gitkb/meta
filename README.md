@@ -10,10 +10,17 @@ Most multi-repo tools solve the *cloning* problem. Meta solves the *working* pro
 
 ## Install
 
-Install the latest release on macOS or Linux.
+Choose one command for your setup.
 
-```bash
+```text
+# Installer script (macOS/Linux)
 curl -fsSL https://raw.githubusercontent.com/gitkb/meta/main/install.sh | bash
+
+# Homebrew
+brew install gitkb/tap/meta-cli
+
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/gitkb/meta/main/install.ps1 | iex
 ```
 
 <p align="center">

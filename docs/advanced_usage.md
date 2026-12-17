@@ -115,44 +115,6 @@ The [MCP server](mcp_server.md) reads them: `meta_analyze_impact` lists the proj
 
 ## Filtering Commands
 
-### By Tag
-
-```bash
-meta --tag backend git pull
-meta --tag frontend,shared exec -- npm test
-```
-
-### By Directory
-
-```bash
-meta --include api-service,web-app git status
-meta --exclude legacy-app exec -- npm install
-```
-
-A value names a whole repo: its `.meta.yaml` name or its path from the nearest `.meta.yaml` (with `-r` or `-A`, from the workspace root; `.` for that root repo), never part of a path, so `api` does not select `api-legacy`. A value that names no repo is an error, so a typo never runs a command in a repo you meant to skip. Inside a worktree set the same holds: a repo sits at its project's path, so it is named by its `.meta.yaml` name or that path, from the set's root. A value starting with `./` is a path only; use it when a name is ambiguous (a value that names several repos is an error too).
-
-**Filters:** `--include` and `--tag` each add repos: the ones `--include` names, and the ones with any of the `--tag` tags (with neither, every repo). `--exclude` then removes the repos it names. The root repo has no tags, so `--tag` alone never selects it; add it with `--include .`. A tag no project has is an error that lists the tags there are.
-
-```bash
-meta --tag backend --include . git checkout -b release   # the backend repos and the root
-meta -r --tag cli-tools exec -- cargo build               # nested projects by their own tags
-meta -A --include platform/api git status                 # by path from the root, from anywhere
-```
-
-### Arguments
-
-Meta runs every command as a program with its arguments, never through a shell. Each argument meta receives reaches the program unchanged, so quotes, spaces, `$()`, `;`, globs and `%` stay literal (`meta git log --format='%h %s'` works, and text pasted into a commit message can't run commands). Your own shell still parses the line before meta runs, so `"$(...)"` in double quotes runs there: pass untrusted text in single quotes. When you want a shell, ask for one: `meta exec -- sh -c 'npm ci && npm test'`. `meta git commit`, `clone`, `update` and `worktree` are meta's own commands with their own options; for git's native behavior, `meta exec -- git ...`. Every other `meta git` command, `status` included, passes its arguments to git.
-
-Meta's own options go before the command, for every command, the ones meta and its plugins own included: `meta --dry-run git update`, `meta --json git worktree list`, `meta -r --json project list`, `meta -A git status`, `meta --include api git worktree exec t -- make`. Everything after the command word belongs to the command, so `meta git pull --tag v1` gives `--tag v1` to git. A meta option typed after a command that rejects it gets one tip with the line to run: `--dry-run` after `meta exec` is refused with a tip to write `meta --dry-run exec -- rm x`. With `--json`, that usage error is the envelope's `error`, its `hint` the same line.
-
-### Recursive Processing
-
-```bash
-meta --recursive git status          # here and the meta repos nested below
-meta --recursive --depth 2 git pull  # two levels down from here
-meta -A git status                   # the whole workspace, from anywhere
-```
-
 ### Combined Filtering
 
 ```bash
@@ -162,7 +124,7 @@ meta --tag backend --include . git status
 meta --tag backend --exclude legacy exec -- cargo test
 ```
 
-`--include` and `--tag` each add repos, and `--exclude` then removes some. With `-r` or `-A`, a nested project is selected by its own tags, whatever its parent's, and by its path from the workspace root.
+`--include` and `--tag` each add repos, and `--exclude` then removes some (see [Filtering](../README.md#filtering)). With `-r` or `-A`, a nested project is selected by its own tags, whatever its parent's, and by its path from the workspace root.
 
 ---
 
@@ -293,23 +255,7 @@ meta --sequential exec -- npm install
 
 ## Advanced Plugin Usage
 
-See the [Plugin Development Guide](plugin_development.md#discovery-and-naming) for plugin discovery and the protocol.
-
-### Built-in Commands and Plugins
-
-| Command | Description |
-|---------|-------------|
-| `git` | `clone`, `update`, `commit` and `worktree` sets; any other `meta git <command>` runs git in each repo |
-| `project` (built in) | `list`, `check` (is every project cloned from its remote?), `dependents` |
-| `cargo` | `meta cargo <cargo args>`: any cargo command in each repo that has a `Cargo.toml` |
-
-`meta plugin search` and `meta plugin install <name>` read the plugin registry, `gitkb/meta-plugins` by default. To use others, list them in `~/.meta/config.yaml` (in `META_DATA_DIR` if set); `install` takes a plugin from the first one that has it:
-
-```yaml
-registries:
-  - https://raw.githubusercontent.com/gitkb/meta-plugins/main
-  - https://plugins.example.com
-```
+Where meta finds plugins, and how they talk to it: [Plugins](../README.md#plugins) and the [Plugin Development Guide](plugin_development.md).
 
 ### Plugin Help
 

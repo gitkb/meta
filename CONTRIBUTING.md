@@ -30,7 +30,7 @@ make install-hooks
 
 ## Development Environment
 
-Build from source as the [installation guide](docs/installation.md#build-from-github-main) says. All of meta's crates are in this one repo and Cargo workspace, so a change across crates is one commit and one PR.
+Build from source as the README's [From GitHub main](README.md#from-github-main-recommended) section says. All of meta's crates are in this one repo and Cargo workspace, so a change across crates is one commit and one PR.
 
 ## Before Opening a PR
 

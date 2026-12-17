@@ -8,6 +8,21 @@
 
 Most multi-repo tools solve the *cloning* problem. Meta solves the *working* problem. A meta config file (`.meta.yaml`) declares your repos. Everything else flows from that: clone them all at once, run any command across them, query their state, understand their dependency graph — and let AI agents do it autonomously.
 
+## Get started with your coding agent
+
+Open your coding agent in the directory you want to work in and paste this prompt.
+
+```text
+Help me get started with Meta in this directory. Check with meta --version.
+If Meta is missing, install it using the command for my platform at
+https://github.com/gitkb/meta and verify it with meta --version. Then run
+meta init skills to install Meta's agent skills.
+
+If this is already a Meta workspace, run meta project list and meta git status
+to show me what's here. Otherwise, ask which repositories I want to manage
+and help me create .meta.yaml and .gitignore, keeping any existing clones.
+```
+
 ## Install
 
 Choose one command for your setup.
@@ -21,19 +36,6 @@ brew install gitkb/tap/meta-cli
 
 # Windows (PowerShell)
 irm https://raw.githubusercontent.com/gitkb/meta/main/install.ps1 | iex
-```
-
-## Get started with your coding agent
-
-After installing Meta, open your coding agent in the directory you want to
-work in and paste this prompt.
-
-```text
-Help me get started with Meta in this directory. If this is already a Meta
-workspace, use meta project list and meta git status to show me what's here.
-Otherwise, ask which repositories I want to manage and help me create
-.meta.yaml and .gitignore, keeping any existing clones. Then help me install
-Meta's agent skills with meta init skills.
 ```
 
 ## Demos

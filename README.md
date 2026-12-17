@@ -26,12 +26,15 @@ the migration plan before splitting a monorepo.
 
 **Use Meta for development**
 
+From the Meta workspace root, run `meta -r git pull --ff-only` and `meta -r git update` to refresh the primary checkouts and clone missing repos. Do your development in a worktree set, with a separate checkout and the same branch name in each repo you change.
+
 ```text
-Do the work below in a new Meta worktree set. Use meta git
-worktree create with --repo for each repo that needs changes.
-Use the set name as the branch name in every repo. Make and test
-the changes inside the set and summarize what changed in each
-repo.
+Refresh the primary checkouts from the Meta workspace root with
+meta -r git pull --ff-only and meta -r git update. Use
+meta git worktree create with --repo for each repo that needs
+changes. Use the set name as the branch name in every repo.
+Make and test all changes inside the worktree set, then
+summarize what changed in each repo.
 
 [Describe the work here]
 ```

@@ -1,4 +1,16 @@
-# README recordings
+# Meta workspace demos
+
+<p align="center">
+  <img src="../assets/demo-workspace.gif" width="820" alt="meta clones a 43-repo workspace with one command, lists its nested repo graph, runs git status across the repos a tag selects, clones a repo a teammate added, and starts a branch in every Rust service">
+</p>
+
+One command clones a 43-repo workspace. Meta then runs Git across it.
+
+A coding agent renames a field used in four repos in a worktree set containing those repos. See [how the session was recorded](#the-agent-recording) and how to install the [agent skills](../agent_skills.md).
+
+<p align="center">
+  <img src="../assets/demo-agent.gif" width="820" alt="A Claude Code session in a 43-repo meta workspace: asked to rename a field used in four repos, the agent loads the meta-worktree skill, plans a worktree set of just those four repos, asks, and on Yes creates the set with meta git worktree create, makes and commits the change there, and leaves the primary checkout on main">
+</p>
 
 Both recordings run on the fictional `acme` workspace that
 [`scripts/demo-fixture.sh`](../../scripts/demo-fixture.sh) builds in `/tmp/acme`:
@@ -8,6 +20,18 @@ Both recordings run on the fictional `acme` workspace that
 |-----------|--------|----------------|
 | `docs/assets/demo-workspace.gif` | `workspace.tape` | `make demo` (needs [vhs](https://github.com/charmbracelet/vhs) and `meta` on PATH); the same every run |
 | `docs/assets/demo-agent.gif` | `agent.tape` | a take of a real Claude Code session, then cut by hand (below) |
+
+## Try the demo workspace
+
+Run these commands from a checkout of this repository.
+
+```sh
+scripts/demo-fixture.sh
+cd /tmp/acme
+meta -r git clone remotes/acme.git
+cd acme
+meta -r project list
+```
 
 ## The agent recording
 

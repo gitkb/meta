@@ -22,10 +22,15 @@ This guide addresses common questions and issues encountered when using the `met
 
 ### Q: `meta` command not found?
 
-**A:** Ensure the installation directory is in your PATH:
+**A:** Put the installation directory on your `PATH`. For the macOS or Linux
+release installer, the default directory is `~/.local/bin`. For a source
+build, the default is `~/.cargo/bin`.
 
 ```bash
-# For cargo install
+# For the macOS or Linux release installer
+export PATH="$HOME/.local/bin:$PATH"
+
+# For a source build
 export PATH="$HOME/.cargo/bin:$PATH"
 
 # For Homebrew
@@ -35,18 +40,15 @@ brew --prefix  # Should show installation prefix
 
 ### Q: How do I install on Windows?
 
-**A:** Build it from GitHub main in Git Bash or WSL (see [From GitHub main](../README.md#from-github-main-recommended));
-that needs `git`, `make` and Rust:
-
-```bash
-git clone https://github.com/gitkb/meta && make -C meta install
-```
-
-Where you can't build, the PowerShell installer installs the latest release, which lags main:
+**A:** Install the latest release from PowerShell.
 
 ```powershell
 irm https://raw.githubusercontent.com/gitkb/meta/main/install.ps1 | iex
 ```
+
+If prompted, add the install directory to `PATH` and open a new PowerShell
+window. Run `meta --version` to verify the install. To build the latest
+source, see [Build from GitHub main](installation.md#build-from-github-main).
 
 ### Q: How do I update meta?
 
@@ -191,7 +193,7 @@ This opens the editor git uses (`GIT_EDITOR`, `core.editor`, `VISUAL`, `EDITOR`)
 
 ### Q: How do I add a new plugin?
 
-**A:** Install it with `meta plugin install <name>` (add `--local` for this workspace only), or place an executable named `meta-<name>` where meta looks for plugins (see [Plugins](../README.md#plugins)):
+**A:** Install it with `meta plugin install <name>` (add `--local` for this workspace only), or place an executable named `meta-<name>` where meta looks for plugins (see [Plugin discovery](plugin_development.md#discovery-and-naming)):
 
 ```bash
 # Example: install by hand for every workspace
@@ -365,8 +367,8 @@ meta help git worktree create
 
 ## See Also
 
-- [Installation Guide](../README.md#installation)
-- [Configuration Guide](../README.md#configuration)
+- [Installation Guide](installation.md)
+- [Configuration Guide](configuration.md)
 - [Advanced Usage](advanced_usage.md)
 - [Plugin Development](plugin_development.md)
 - [Architecture Overview](architecture_overview.md)

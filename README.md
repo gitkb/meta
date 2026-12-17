@@ -36,6 +36,8 @@ Otherwise, ask which repositories I want to manage and help me create
 Meta's agent skills with meta init skills.
 ```
 
+## Demos
+
 <p align="center">
   <img src="docs/assets/demo-workspace.gif" width="820" alt="meta clones a 43-repo workspace with one command, lists its nested repo graph, runs git status across the repos a tag selects, clones a repo a teammate added, and starts a branch in every Rust service">
 </p>

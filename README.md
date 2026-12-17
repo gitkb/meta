@@ -23,6 +23,19 @@ brew install gitkb/tap/meta-cli
 irm https://raw.githubusercontent.com/gitkb/meta/main/install.ps1 | iex
 ```
 
+## Get started with your coding agent
+
+After installing Meta, open your coding agent in the directory you want to
+work in and paste this prompt.
+
+```text
+Help me get started with Meta in this directory. If this is already a Meta
+workspace, use meta project list and meta git status to show me what's here.
+Otherwise, ask which repositories I want to manage and help me create
+.meta.yaml and .gitignore, keeping any existing clones. Then help me install
+Meta's agent skills with meta init skills.
+```
+
 <p align="center">
   <img src="docs/assets/demo-workspace.gif" width="820" alt="meta clones a 43-repo workspace with one command, lists its nested repo graph, runs git status across the repos a tag selects, clones a repo a teammate added, and starts a branch in every Rust service">
 </p>

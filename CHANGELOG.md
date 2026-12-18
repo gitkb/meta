@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2](https://github.com/gitkb/meta/compare/v0.4.1...v0.4.2) (2026-12-18)
+
+
+### Features
+
+* **project:** return a strict linked Git inventory in one project listing ([#354](https://github.com/gitkb/meta/issues/354)) ([cc521fb](https://github.com/gitkb/meta/commit/cc521fbb429c11f4e55daa62bcda929f9e4bb224))
+
 ## [0.4.1](https://github.com/gitkb/meta/compare/v0.4.0...v0.4.1) (2026-12-02)
 
 

@@ -8,6 +8,53 @@
 
 Most multi-repo tools solve the *cloning* problem. Meta solves the *working* problem. A meta config file (`.meta.yaml`) declares your repos. Everything else flows from that: clone them all at once, run any command across them, query their state, understand their dependency graph — and let AI agents do it autonomously.
 
+## Get started with your coding agent
+
+Open your coding agent in the directory you want to work in and copy either prompt.
+
+**Install and Set up Meta**
+
+```text
+Check for Meta with meta --version and install it if needed using https://github.com/gitkb/meta. If Meta's skills are
+missing, run meta init skills. Then ask if I want to create a new Meta workspace. If I do, ask whether I'm starting with a
+list of existing repositories or a monorepo I want to split into separate repositories. Help me set up the workspace and show me
+the migration plan before splitting a monorepo.
+```
+
+**Use Meta Git Worktrees for agentic development**
+
+```text
+[Describe what you want to do]
+
+Before starting, refresh the primary checkouts from the Meta workspace root with `meta -r git pull --ff-only` and `meta -r git update`. 
+Do all work in a new meta git worktree. Use meta git worktree create with --repo for each repo that needs changes. 
+Use the set name as the branch name in every repo. 
+Make and test all changes inside the worktree set.
+```
+
+## Install
+
+Choose one command for your setup.
+
+```text
+# Installer script (macOS/Linux)
+curl -fsSL https://raw.githubusercontent.com/gitkb/meta/main/install.sh | bash
+
+# Homebrew
+brew install gitkb/tap/meta-cli
+
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/gitkb/meta/main/install.ps1 | iex
+```
+
+Initialize skills for your agents.
+
+```
+meta init skills
+```
+
+## Demos
+
 <p align="center">
   <img src="docs/assets/demo-workspace.gif" width="820" alt="meta clones a 43-repo workspace with one command, lists its nested repo graph, runs git status across the repos a tag selects, clones a repo a teammate added, and starts a branch in every Rust service">
 </p>

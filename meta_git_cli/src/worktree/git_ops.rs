@@ -122,10 +122,15 @@ pub fn ensure_checkout_config_is_not_bare(repo_path: &Path) -> Result<()> {
         == Some("true")
     {
         if let Checkout::Repo { git_dir } = checkout {
-            if repo_path.canonicalize()? == git_dir.canonicalize()? {
+            let common = git_dir.canonicalize()?;
+            if repo_path.canonicalize()? == common {
                 return Ok(()); // The bare repository itself has no checkout.
             }
-            if repo_path.join(".git").is_file() {
+            // A primary checkout with --separate-git-dir points directly
+            // at the common directory. Only a linked checkout points elsewhere.
+            let admin = meta_git::gitdir::gitfile_target(repo_path)?
+                .unwrap_or_else(|| repo_path.join(".git"));
+            if admin.canonicalize()? != common {
                 // A stale link can still resolve Git refs. Verify the backlink
                 // before asking Git about the effective working tree.
                 meta_git::gitdir::linked(repo_path)?;
@@ -1714,16 +1719,28 @@ exec "$META_TEST_REAL_GIT" "$@"
     #[test]
     fn checkout_config_reports_core_bare_corruption_with_scoped_repair() {
         let sandbox = meta_plugin::testing::isolated!();
-        let tmp = sandbox.work();
-        sandbox.git(&tmp, &["init", "-q", "-b", "main"]);
-        sandbox.git(&tmp, &["config", "--local", "core.bare", "true"]);
+        for (name, init) in [
+            ("in-place", &["init", "-q"][..]),
+            (
+                "separate",
+                &["init", "-q", "--separate-git-dir=../store.git"],
+            ),
+        ] {
+            let tmp = sandbox.work().join(name);
+            std::fs::create_dir(&tmp).unwrap();
+            sandbox.git(&tmp, init);
+            sandbox.git(&tmp, &["config", "--local", "core.bare", "true"]);
 
-        let error = repo_status(&tmp).err().unwrap().to_string();
-        assert!(error.contains("core.bare=true"));
-        assert!(error.contains(&format!(
-            "git -C {} config --local core.bare false",
-            meta_plugin::display::shell_quote(&tmp.to_string_lossy())
-        )));
+            let error = repo_status(&tmp).err().unwrap().to_string();
+            assert!(error.contains("core.bare=true"), "{error}");
+            assert!(
+                error.contains(&format!(
+                    "git -C {} config --local core.bare false",
+                    meta_plugin::display::shell_quote(&tmp.to_string_lossy())
+                )),
+                "{error}"
+            );
+        }
     }
 
     #[test]

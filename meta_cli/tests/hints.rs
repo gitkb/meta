@@ -248,6 +248,10 @@ fn a_meta_option_after_any_command_gets_the_line_with_it_before() {
             &["--include", "api", "project", "check"],
         ),
         (
+            &["project", "list", "--include", "api"],
+            &["--include", "api", "project", "list"],
+        ),
+        (
             &["git", "commit", "-m", "x", "--dry-run"],
             &["--dry-run", "git", "commit", "-m", "x"],
         ),
@@ -297,7 +301,7 @@ fn a_meta_option_after_any_command_gets_the_line_with_it_before() {
     // value moved away from it, or a word the command takes (clone's
     // --depth is git's)
     for typed in [
-        &["project", "list", "--include", "api"][..],
+        &["project", "dependents", "api", "--include", "api"][..],
         &["git", "worktree", "create", "t", "--tag", "backend"],
         &["git", "clone", url, "d", "--exclude", "api"],
         &["exec", "--parallel", "8", "--", "pwd"],

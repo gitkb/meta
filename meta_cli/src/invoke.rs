@@ -372,6 +372,13 @@ pub fn target(cli: &Cli, start: &Path) -> Result<Target> {
     target_with(cli, start, &cli.filters())
 }
 
+/// [`target`] with no filters applied: the workspace or set `cli` reaches
+/// from `start`, before `--include`, `--exclude` or `--tag` choose among
+/// its repos.
+pub fn target_unfiltered(cli: &Cli, start: &Path) -> Result<Target> {
+    target_with(cli, start, &meta_core::repo_filter::Filters::default())
+}
+
 /// [`target`], selecting with `filters`.
 fn target_with(
     cli: &Cli,

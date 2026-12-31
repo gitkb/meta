@@ -7,12 +7,13 @@ use crate::Cli;
 use anyhow::{Context, Result};
 use meta_core::config::{self, MetaTreeNode};
 use meta_core::dependency_graph::{self, DependencyGraph};
-use meta_core::repo_filter::{repo_path, Candidate};
+use meta_core::repo_filter::{repo_path, Candidate, Reach, Scope};
 use meta_plugin::display::escape;
 use meta_plugin::{
     outln, ErrorCode, ErrorInfo, ListedProject, ListedWorktree, ProjectResult, RepoUrl,
 };
 use serde::Serialize;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 /// Arguments for `meta project`
@@ -43,7 +44,8 @@ pub enum ProjectCommands {
     #[command(
         visible_alias = "ls",
         after_help = "meta's options go before the command: -r includes the projects of nested meta \
-repos (--depth N limits how deep); --json emits one record per project, the workspace's own \
+repos (--depth N limits how deep); --tag, --include and --exclude select projects (the root has \
+no tags: add it with --include .); --json emits one record per project, the workspace's own \
 first: its path from the workspace root, repo URL, tags, and with -r the nested projects too.
 
 Agent hints:
@@ -52,6 +54,8 @@ Agent hints:
 
 Examples:
   meta project list
+  meta --tag backend project list
+  meta --include api --exclude api-legacy project list
   meta -r project list
   meta -r --json project list"
     )]
@@ -90,10 +94,10 @@ workspace from its root; --json emits one record per dependent project.")]
 }
 
 /// Whether `meta project <name>` finds its projects itself, in the
-/// `.meta.yaml` files: it takes none of meta's filters. `check` checks the
-/// projects they select.
+/// `.meta.yaml` files: it takes none of meta's filters. `list` lists the
+/// projects the filters select and `check` checks them.
 pub(crate) fn finds_its_repos(name: &str) -> bool {
-    name != "check"
+    name == "dependents"
 }
 
 /// Run `meta project …`, into `report`.
@@ -103,6 +107,7 @@ pub fn run(cli: &Cli, command: &ProjectCommands, report: &mut Report) -> Result<
         ProjectCommands::Other(words) => return Err(unrecognized(words, &crate::meta_options())),
         ProjectCommands::Check => return check(cli, &start, report),
         ProjectCommands::List => list(
+            cli,
             &workspace_target(cli, &start, "list")?,
             &start,
             cli.config.is_some(),
@@ -227,17 +232,19 @@ fn unrecognized(words: &[String], meta: &meta_plugin::args::MetaOptions) -> anyh
     .into()
 }
 
-/// The repos of the workspace for `meta project <name>`, which finds its
-/// projects itself: meta's filters are refused, and outside a workspace it
-/// says so.
+/// The repos of the workspace for `meta project <name>`: a command that
+/// finds its projects itself refuses meta's filters, and outside a
+/// workspace it says so. `list` applies the filters to its tree itself.
 fn workspace_target(cli: &Cli, start: &Path, name: &str) -> Result<Target> {
     // named as typed: `ls` too
     let typed = crate::typed_args();
     let typed = typed
         .get(crate::meta_options().typed.len() + 1)
         .map_or(name, String::as_str);
-    crate::refuse_filters(!cli.filters().is_empty(), &["project", typed])?;
-    let target = match invoke::target(cli, start) {
+    if finds_its_repos(name) {
+        crate::refuse_filters(!cli.filters().is_empty(), &["project", typed])?;
+    }
+    let target = match invoke::target_unfiltered(cli, start) {
         Ok(target) => Some(target),
         Err(e) if meta_plugin::envelope::code_of(&e) == ErrorCode::NotFound => None,
         Err(e) => return Err(e),
@@ -430,8 +437,15 @@ struct RootProject {
 
 /// `meta project list`: the projects of the config the command runs from
 /// (`start`; with -A, the outermost one's), and with -r those of the meta
-/// repos nested in it, as a tree; each a record, in the tree's order.
-fn list(target: &Target, start: &Path, selected_config: bool, inventory: bool) -> Result<Found> {
+/// repos nested in it, as a tree; each a record, in the tree's order. The
+/// projects meta's filters select are kept in that order.
+fn list(
+    cli: &Cli,
+    target: &Target,
+    start: &Path,
+    selected_config: bool,
+    inventory: bool,
+) -> Result<Found> {
     let (workspace, config) = workspace(target)?;
     let dir = listed_in(target, &config);
     let layout = match &target.set {
@@ -439,6 +453,34 @@ fn list(target: &Target, start: &Path, selected_config: bool, inventory: bool) -
         None => ProjectLayout::Workspace,
     };
     let tree = project_tree(layout, &dir, &config, target.depth)?;
+    let filters = cli.filters();
+    let selected: Option<HashSet<PathBuf>> = match filters.is_empty() {
+        true => None,
+        false => Some(match &target.set {
+            Some(_) => {
+                let mut scope = Scope::workspace(&dir, Some(&config.config_path), &[], &tree);
+                scope.root = workspace.root.clone();
+                scope.nested = true;
+                scope
+                    .select_repos(&filters)?
+                    .into_iter()
+                    .map(|candidate| candidate.dir)
+                    .collect()
+            }
+            None => Reach::of(config.clone(), cli.recursive, cli.all, cli.depth)?
+                .select(&filters, crate::with_all)?
+                .into_iter()
+                .map(|candidate| candidate.dir)
+                .collect(),
+        }),
+    };
+    let root_selected = selected
+        .as_ref()
+        .is_none_or(|selected| selected.contains(&dir));
+    let filtered = selected
+        .as_ref()
+        .map(|selected| filter_tree(&tree, &dir, &workspace.root, selected, true));
+    let shown_tree = filtered.as_deref().unwrap_or(&tree);
 
     // The remote of the workspace whose projects these are, not of the
     // repository the command runs in (a project's, from inside it); none
@@ -451,8 +493,11 @@ fn list(target: &Target, start: &Path, selected_config: bool, inventory: bool) -
         .filter(|dir| matches!(meta_core::gitdir::common_dir(dir), Ok(Some(_))))
         .and_then(|dir| meta_core::git::remote_url(dir).ok().flatten());
 
-    let mut text = format!(". ({})\n", remote_label(root_repo.as_ref()));
-    format_project_tree(&tree, &mut text, "");
+    let mut text = String::new();
+    if root_selected {
+        text.push_str(&format!(". ({})\n", remote_label(root_repo.as_ref())));
+    }
+    format_project_tree(shown_tree, &mut text, "");
     if text.ends_with('\n') {
         text.pop();
     }
@@ -476,52 +521,99 @@ fn list(target: &Target, start: &Path, selected_config: bool, inventory: bool) -
             name: set.name.clone(),
         }
     });
-    let inventory = worktree.as_mut().filter(|_| inventory).map(|set| {
-        // Keep project-list success separate from strict checkout coverage.
-        // A failed scan still identifies a linked set, even without a manifest.
-        match linked_inventory(set, target) {
-            Ok(value) => value,
-            Err(error) => {
-                // Keep private manifest and record contents out of diagnostics.
-                // Only print the outer check, never its underlying error chain.
-                meta_plugin::out::warn(format!(
-                    "Linked inventory unavailable: {}",
-                    escape(&error.to_string())
-                ));
-                serde_json::json!({"version":1,"status":"unavailable"})
+    let inventory = worktree
+        .as_mut()
+        .filter(|_| inventory && root_selected)
+        .map(|set| {
+            // Keep project-list success separate from strict checkout coverage.
+            // A failed scan still identifies a linked set, even without a manifest.
+            match linked_inventory(set, target) {
+                Ok(value) => value,
+                Err(error) => {
+                    // Keep private manifest and record contents out of diagnostics.
+                    // Only print the outer check, never its underlying error chain.
+                    meta_plugin::out::warn(format!(
+                        "Linked inventory unavailable: {}",
+                        escape(&error.to_string())
+                    ));
+                    serde_json::json!({"version":1,"status":"unavailable"})
+                }
             }
-        }
-    });
-    let cwd = start.canonicalize().unwrap_or_else(|_| start.to_path_buf());
-    let root_path = repo_path(&dir, &workspace.root);
-    let mut records = vec![ProjectResult::record(
-        &root_path,
-        RootProject {
-            inventory,
-            project: ListedProject {
-                name: ".".to_string(),
-                path: root_path.clone(),
-                repo: root_repo,
-                tags: Vec::new(),
-                is_meta: true,
-                meta: true,
-                branch: None,
-                branch_problem: None,
-                error: None,
-                cwd: Some(cwd.to_string_lossy().into_owned()),
-                worktree,
-            },
-        },
-    )
-    .at(&dir)];
-    list_records(&tree, &dir, &workspace.root, &mut records);
+        });
+    let mut records = Vec::new();
+    if root_selected {
+        let cwd = start.canonicalize().unwrap_or_else(|_| start.to_path_buf());
+        let root_path = repo_path(&dir, &workspace.root);
+        records.push(
+            ProjectResult::record(
+                &root_path,
+                RootProject {
+                    inventory,
+                    project: ListedProject {
+                        name: ".".to_string(),
+                        path: root_path.clone(),
+                        repo: root_repo,
+                        tags: Vec::new(),
+                        is_meta: true,
+                        meta: true,
+                        branch: None,
+                        branch_problem: None,
+                        error: None,
+                        cwd: Some(cwd.to_string_lossy().into_owned()),
+                        worktree,
+                    },
+                },
+            )
+            .at(&dir),
+        );
+    }
+    list_records(
+        &tree,
+        &dir,
+        &workspace.root,
+        selected.as_ref(),
+        &mut records,
+    );
     let mut warnings = Vec::new();
-    branch_problems(&tree, &mut warnings);
+    branch_problems(shown_tree, &mut warnings);
     Ok(Found {
         text,
         records,
         warnings,
     })
+}
+
+/// `nodes` (listed in `dir`) with only the selected repos, in their order;
+/// a selected project under one that isn't selected moves up to the
+/// nearest kept parent, its path shown from `shown_from`.
+fn filter_tree(
+    nodes: &[MetaTreeNode],
+    dir: &Path,
+    shown_from: &Path,
+    selected: &HashSet<PathBuf>,
+    parent_selected: bool,
+) -> Vec<MetaTreeNode> {
+    let mut out = Vec::new();
+    for node in nodes {
+        let abs = dir.join(&node.info.path);
+        if selected.contains(&abs) {
+            let mut kept = node.clone();
+            if !parent_selected {
+                kept.info.path = repo_path(&abs, shown_from);
+            }
+            kept.children = filter_tree(&node.children, &abs, &abs, selected, true);
+            out.push(kept);
+        } else {
+            out.extend(filter_tree(
+                &node.children,
+                &abs,
+                shown_from,
+                selected,
+                false,
+            ));
+        }
+    }
+    out
 }
 
 /// An independent workspace can live below a relocated set. The set root
@@ -608,7 +700,7 @@ fn linked_inventory(set: &mut ListedWorktree, context: &Target) -> Result<serde_
     let tree = project_tree(layout, &canonical, &config, context.depth)
         .context("Cannot read primary workspace declarations")?;
     let mut records = Vec::new();
-    list_records(&tree, &canonical, &canonical, &mut records);
+    list_records(&tree, &canonical, &canonical, None, &mut records);
     let mut projects = vec![String::from(".")];
     for row in records {
         anyhow::ensure!(
@@ -668,31 +760,40 @@ fn listed_in(target: &Target, config: &config::Workspace) -> PathBuf {
 }
 
 /// A record for each of `nodes` (listed in `dir`) and the nodes under it,
-/// in the order the tree shows them, named from `root`.
-fn list_records(nodes: &[MetaTreeNode], dir: &Path, root: &Path, out: &mut Vec<ProjectResult>) {
+/// in the order the tree shows them, named from `root`; only the repos in
+/// `selected` when it is given.
+fn list_records(
+    nodes: &[MetaTreeNode],
+    dir: &Path,
+    root: &Path,
+    selected: Option<&HashSet<PathBuf>>,
+    out: &mut Vec<ProjectResult>,
+) {
     for node in nodes {
         let abs = dir.join(&node.info.path);
-        let path = repo_path(&abs, root);
-        out.push(
-            ProjectResult::record(
-                &path,
-                ListedProject {
-                    name: node.info.name.clone(),
-                    path: path.clone(),
-                    repo: node.info.repo.clone(),
-                    tags: node.info.tags.clone(),
-                    is_meta: node.is_meta,
-                    meta: node.info.meta,
-                    branch: node.info.start_branch().ok().flatten().map(str::to_string),
-                    branch_problem: node.info.branch_problem.clone(),
-                    error: node.error.clone(),
-                    cwd: None,
-                    worktree: None,
-                },
-            )
-            .at(&abs),
-        );
-        list_records(&node.children, &abs, root, out);
+        if selected.is_none_or(|selected| selected.contains(&abs)) {
+            let path = repo_path(&abs, root);
+            out.push(
+                ProjectResult::record(
+                    &path,
+                    ListedProject {
+                        name: node.info.name.clone(),
+                        path: path.clone(),
+                        repo: node.info.repo.clone(),
+                        tags: node.info.tags.clone(),
+                        is_meta: node.is_meta,
+                        meta: node.info.meta,
+                        branch: node.info.start_branch().ok().flatten().map(str::to_string),
+                        branch_problem: node.info.branch_problem.clone(),
+                        error: node.error.clone(),
+                        cwd: None,
+                        worktree: None,
+                    },
+                )
+                .at(&abs),
+            );
+        }
+        list_records(&node.children, &abs, root, selected, out);
     }
 }
 
@@ -800,17 +901,24 @@ mod tests {
     use super::*;
     use clap::Parser;
 
-    /// The repos `meta <options> project …` reaches from `cwd`.
-    fn target(cwd: &Path, options: &[&str]) -> Target {
+    /// `meta <options> project list`, parsed.
+    fn parsed(options: &[&str]) -> Cli {
         let line = std::iter::once("meta")
             .chain(options.iter().copied())
             .chain(["project", "list"]);
-        invoke::target(&Cli::parse_from(line), cwd).unwrap()
+        Cli::parse_from(line)
+    }
+
+    /// The repos `meta <options> project …` reaches from `cwd`.
+    fn target(cwd: &Path, options: &[&str]) -> Target {
+        invoke::target_unfiltered(&parsed(options), cwd).unwrap()
     }
 
     /// The text `meta <options> project list` shows from `cwd`.
     fn listed(cwd: &Path, options: &[&str]) -> String {
-        list(&target(cwd, options), cwd, false, false).unwrap().text
+        list(&parsed(options), &target(cwd, options), cwd, false, false)
+            .unwrap()
+            .text
     }
 
     /// The text `meta <options> project dependents <project>` shows from `cwd`.
@@ -976,7 +1084,7 @@ mod tests {
         assert_eq!(envelope.error.map(|e| e.code), Some(ErrorCode::Conflict));
 
         // listed from inside the child, the root is still the workspace's
-        let rows = list(&target(&web, &[]), &web, false, false)
+        let rows = list(&parsed(&[]), &target(&web, &[]), &web, false, false)
             .unwrap()
             .records;
         assert_eq!(

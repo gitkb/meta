@@ -485,6 +485,7 @@ This enables impact analysis ("what breaks if I change shared-utils?"), topologi
 ```bash
 meta --tag backend git pull
 meta --tag frontend,shared exec -- npm test
+meta --tag backend project list
 ```
 
 ### By Directory
@@ -492,16 +493,18 @@ meta --tag frontend,shared exec -- npm test
 ```bash
 meta --include api-service,web-app git status
 meta --exclude legacy-app exec -- npm install
+meta --include api-service project list
 ```
 
 A value names a whole repo: its `.meta.yaml` name or its path from the nearest `.meta.yaml` (with `-r` or `-A`, from the workspace root; `.` for that root repo), never part of a path, so `api` does not select `api-legacy`. A value that names no repo is an error, so a typo never runs a command in a repo you meant to skip. Inside a worktree set the same holds: a repo sits at its project's path, so it is named by its `.meta.yaml` name or that path, from the set's root. A value starting with `./` is a path only; use it when a name is ambiguous (a value that names several repos is an error too).
 
-**Filters:** `--include` and `--tag` each add repos: the ones `--include` names, and the ones with any of the `--tag` tags (with neither, every repo). `--exclude` then removes the repos it names. The root repo has no tags, so `--tag` alone never selects it; add it with `--include .`. A tag no project has is an error that lists the tags there are.
+**Filters:** `--include` and `--tag` each add repos: the ones `--include` names, and the ones with any of the `--tag` tags (with neither, every repo). `--exclude` then removes the repos it names. The root repo has no tags, so `--tag` alone never selects it; add it with `--include .`. A tag no project has is an error that lists the tags there are, and a name or path no repo has is an error that lists the repos there are. `meta project list` takes the same filters and prints only the selected projects, from `.meta.yaml` alone; with no selector it prints every project.
 
 ```bash
 meta --tag backend --include . git checkout -b release   # the backend repos and the root
 meta -r --tag cli-tools exec -- cargo build               # nested projects by their own tags
 meta -A --include platform/api git status                 # by path from the root, from anywhere
+meta --json --tag backend project list                    # the tagged projects as JSON
 ```
 
 ### Arguments

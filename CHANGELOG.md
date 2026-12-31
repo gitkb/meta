@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.2](https://github.com/gitkb/meta/compare/v0.4.1...v0.4.2) (2026-12-31)
+
+
+### Features
+
+* **project:** return a strict linked Git inventory in one project listing ([#354](https://github.com/gitkb/meta/issues/354)) ([cc521fb](https://github.com/gitkb/meta/commit/cc521fbb429c11f4e55daa62bcda929f9e4bb224))
+
+
+### Bug Fixes
+
+* **worktree:** preserve primary checkout repair for a separate Git di… ([dba1b45](https://github.com/gitkb/meta/commit/dba1b45239a641df5c601ed82db3188a5099ace3))
+* **worktree:** recognize linked checkouts of bare repositories ([dba1b45](https://github.com/gitkb/meta/commit/dba1b45239a641df5c601ed82db3188a5099ace3))
+* **worktree:** recognize linked checkouts of bare repositories ([#361](https://github.com/gitkb/meta/issues/361)) ([dba1b45](https://github.com/gitkb/meta/commit/dba1b45239a641df5c601ed82db3188a5099ace3))
+
 ## [0.4.1](https://github.com/gitkb/meta/compare/v0.4.0...v0.4.1) (2026-12-02)
 
 

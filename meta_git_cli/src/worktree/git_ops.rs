@@ -106,8 +106,8 @@ pub fn failure_rows(error: &anyhow::Error, root: &Path) -> Vec<meta_plugin::Proj
         .collect()
 }
 
-/// An error if the checkout at `repo_path` has `core.bare=true` in its
-/// config: git would make no worktree of it.
+/// A bare repository may have linked checkouts. Its shared configuration
+/// alone cannot tell us whether Git recognizes this working tree.
 pub fn ensure_checkout_config_is_not_bare(repo_path: &Path) -> Result<()> {
     let checkout = Checkout::of(repo_path);
     if let Some(problem) = checkout.problem() {
@@ -124,6 +124,17 @@ pub fn ensure_checkout_config_is_not_bare(repo_path: &Path) -> Result<()> {
         if let Checkout::Repo { git_dir } = checkout {
             if repo_path.canonicalize()? == git_dir.canonicalize()? {
                 return Ok(()); // The bare repository itself has no checkout.
+            }
+            if repo_path.join(".git").is_file() {
+                // A stale link can still resolve Git refs. Verify the backlink
+                // before asking Git about the effective working tree.
+                meta_git::gitdir::linked(repo_path)?;
+                anyhow::ensure!(
+                    run(repo_path, ["rev-parse", "--is-inside-work-tree"])?.trim() == "true",
+                    "Git does not recognize {} as a working tree",
+                    escape_path(repo_path)
+                );
+                return Ok(());
             }
             anyhow::bail!(
                 "Repository '{}' is a checked-out work tree but its shared Git config has \
@@ -410,8 +421,7 @@ pub fn git_worktree_remove(repo_path: &Path, worktree_path: &Path, force: bool) 
     Ok(())
 }
 
-/// The status of the checkout at `repo_path`, refusing one whose shared
-/// config says it is bare (git would misreport it).
+/// The status of the verified checkout at `repo_path`.
 pub fn repo_status(repo_path: &Path) -> Result<RepoStatus> {
     ensure_checkout_config_is_not_bare(repo_path)?;
     RepoStatus::read(repo_path)
@@ -1714,6 +1724,36 @@ exec "$META_TEST_REAL_GIT" "$@"
             "git -C {} config --local core.bare false",
             meta_plugin::display::shell_quote(&tmp.to_string_lossy())
         )));
+    }
+
+    #[test]
+    fn checkout_config_checks_a_linked_worktree_of_a_bare_repository() {
+        let sandbox = meta_plugin::testing::isolated!();
+        let bare = sandbox.bare(&sandbox.work().join("store.git"));
+        let linked = sandbox.work().join("linked");
+        sandbox.git(
+            &bare,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "topic",
+                linked.to_str().unwrap(),
+                "main",
+            ],
+        );
+        let config = std::fs::read(bare.join("config")).unwrap();
+        repo_status(&linked).unwrap();
+        assert_eq!(std::fs::read(bare.join("config")).unwrap(), config);
+
+        // Moving the checkout without repairing its registration must not
+        // cause Meta to suggest changing the shared repository's bare flag.
+        let moved = sandbox.work().join("moved");
+        std::fs::rename(&linked, &moved).unwrap();
+        let error = repo_status(&moved).err().unwrap().to_string();
+        assert!(!error.contains("core.bare false"), "{error}");
+        assert_eq!(std::fs::read(bare.join("config")).unwrap(), config);
     }
 
     #[test]

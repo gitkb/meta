@@ -12,6 +12,7 @@ pub use meta_git::{git, gitdir, set_record};
 pub mod config;
 pub mod data_dir;
 pub mod dependency_graph;
+pub mod primary_lock;
 pub mod query;
 pub mod repo_filter;
 pub mod store;

@@ -12,6 +12,7 @@ This guide covers advanced features of the `meta` CLI, including safe batch chan
 - [Parallel Execution](#parallel-execution)
 - [Advanced Plugin Usage](#advanced-plugin-usage)
 - [Listing Worktree Sets](#listing-worktree-sets)
+- [Read-only primary checkouts](#read-only-primary-checkouts)
 - [See Also](#see-also)
 
 ---
@@ -365,6 +366,50 @@ aliases paths from where the `.meta.yaml` is read. A path that isn't UTF-8 is
 `{"lossy", "bytes"}` in place of a string, `bytes` being its base64. A preview
 that first has to clone something can't know the plan, and returns no rows: it
 succeeds, and `skipped` lists each repo to clone (`project`) and why (`reason`).
+
+---
+
+## Read-only primary checkouts
+
+`meta lock` makes the selected primary checkouts read-only, so agents and editors that edit a cloned child repo in the primary checkout by mistake get `EACCES`. It is opt-in and cooperative, not a security boundary.
+
+```bash
+# Lock the selected primary checkouts
+meta lock
+
+# Check state without changing anything
+meta lock --status
+
+# Preview the mode changes
+meta --dry-run lock
+
+# Restore write permission (also works when the marker is gone)
+meta unlock
+```
+
+The lock removes only the owner write bit from files and real directories, keeping every other mode bit; on Windows it marks files read-only and leaves directories writable. `--include`, `--exclude` and `--tag` select repos, and `--json` emits one row per repo with `action`, `status`, `locked_at`, and the files, directories and changed counts. The lock is recorded in `<checkout>/.git/meta-primary-lock.json`; `meta unlock` adds owner write back and removes the marker. Rerunning `meta lock` re-applies the sweep to files created since. A checkout is lockable only when its `.git` is a real directory: linked worktree checkouts are skipped, and `meta --primary lock` locks the primary workspace instead.
+
+The walk never enters or changes `.git`, so git metadata and history stay writable. It skips nested git checkouts and symlinks, and excludes the workspace's resolved worktree directory (`worktrees_dir` or `META_WORKTREES`), so locking the workspace root does not change child repos under it or any worktree set.
+
+### Workflow
+
+Release the lock before operations that change the working tree or create worktrees, then lock again:
+
+```bash
+meta unlock
+meta git pull --ff-only
+meta git worktree create my-task --repo api
+meta lock
+```
+
+### Limitations
+
+- Cooperative only: root, `chmod` and other owners can still write; it is not a security boundary.
+- On Windows only files are marked read-only; directories remain writable.
+- `meta unlock` makes every entry owner-writable, so a file that was not writable before locking becomes writable; the exact original mode is not restored.
+- `.git` stays writable, so git metadata and history are not protected.
+- Do not lock while concurrent agents or editors are still writing: they get permission errors until `meta unlock`.
+- Suspending the lock automatically around `meta git pull` or worktree creation is a follow-up; for now run `meta unlock` before and `meta lock` after.
 
 ---
 

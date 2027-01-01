@@ -13,6 +13,7 @@ mod docs_lint;
 mod events;
 mod init;
 mod invoke;
+mod lock;
 mod project;
 mod registry;
 mod report;
@@ -274,6 +275,10 @@ enum Commands {
     },
     /// Initialize meta integrations
     Init(InitArgs),
+    /// Make primary checkouts read-only until unlocked (cooperative permissions lock)
+    Lock(lock::LockArgs),
+    /// Restore write permission on locked primary checkouts
+    Unlock,
     /// Manage plugins
     Plugin(PluginArgs),
     /// Inspect and validate the workspace's projects
@@ -704,6 +709,8 @@ fn run_cli() -> Result<()> {
             &mut report,
         )?,
         Some(Commands::Exec(args)) => invoke::exec(&cli, &args.command, &mut report)?,
+        Some(Commands::Lock(args)) => lock::lock(&cli, args.status, &mut report)?,
+        Some(Commands::Unlock) => lock::unlock(&cli, &mut report)?,
         Some(Commands::Project(args)) => project::run(&cli, &args.command, &mut report)?,
         Some(Commands::External(args)) => external(&cli, args, &plugins()?, &mut report)?,
     }
@@ -1625,6 +1632,9 @@ mod tests {
             ("--json exec -- ls", "exec"),
             ("help git log", "help"),
             ("init skills", "init skills"),
+            ("lock", "lock"),
+            ("lock --status", "lock"),
+            ("unlock", "unlock"),
             ("plugin search x", "plugin search"),
             ("plugin install x", "plugin install"),
             ("-v plugin list", "plugin list"),

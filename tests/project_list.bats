@@ -379,25 +379,183 @@ J
     [[ "$output" == *"unrecognized command"* ]]
 }
 
-@test "project list refuses include, exclude and tag instead of ignoring them" {
-    printf 'projects:\n  frontend:\n    repo: git@github.com:org/frontend.git\n    tags: [ui]\n' > "$TEST_DIR/.meta.yaml"
-    run "$META_BIN" --tag ui --recursive --json project list
+filtered_config() {
+    cat > "$TEST_DIR/.meta.yaml" <<'YAML'
+projects:
+  frontend:
+    repo: git@github.com:org/frontend.git
+    tags: [ui, react]
+  backend:
+    repo: git@github.com:org/backend.git
+    tags: [api, backend]
+  shared:
+    repo: git@github.com:org/shared.git
+    tags: [api]
+  api:
+    repo: git@github.com:org/api.git
+    tags: [api]
+  api-legacy:
+    repo: git@github.com:org/api-legacy.git
+    tags: [legacy]
+  core-lib:
+    repo: git@github.com:org/core.git
+    path: libs/core
+YAML
+}
+
+@test "project list with no selector keeps printing every project" {
+    filtered_config
+    run "$META_BIN" --json project list
+    [ "$status" -eq 0 ]
+    jq -e '[.results[].data.name] == [".", "api", "api-legacy", "backend", "core-lib", "frontend", "shared"]' <<<"$output"
+    jq -e '[.results[] | select(.data.name != ".") | .data | has("name") and has("path") and has("repo") and has("tags") and has("meta") and has("is_meta")] | all' <<<"$output"
+    jq -e '.results[0].data | has("name") and has("path") and has("tags") and has("meta") and has("is_meta")' <<<"$output"
+    jq -e '.results[0].data.meta == true and .results[0].data.is_meta == true' <<<"$output"
+    jq -e '.results[] | select(.data.name == "core-lib") | .data.path == "libs/core"' <<<"$output"
+    run "$META_BIN" project list
+    [ "$status" -eq 0 ]
+    [ "${lines[0]}" = ". (no remote)" ]
+    [ "${#lines[@]}" -eq 7 ]
+    [[ "$output" == *"core-lib → libs/core"* ]]
+}
+
+@test "project list --tag selects tagged projects and never the root" {
+    filtered_config
+    run "$META_BIN" --json --tag api project list
+    [ "$status" -eq 0 ]
+    jq -e '[.results[].data.name] == ["api", "backend", "shared"]' <<<"$output"
+    run "$META_BIN" --tag api project list
+    [ "$status" -eq 0 ]
+    [[ "$output" != *". ("* ]]
+    [[ "$output" != *"api-legacy"* && "$output" != *"frontend"* && "$output" != *"core-lib"* ]]
+    [[ "$output" == *"api (git@github.com:org/api.git) [api]"* ]]
+    run "$META_BIN" --json --tag api,ui project list
+    [ "$status" -eq 0 ]
+    jq -e '[.results[].data.name] == ["api", "backend", "frontend", "shared"]' <<<"$output"
+}
+
+@test "project list --include matches whole names and paths" {
+    filtered_config
+    run "$META_BIN" --json --include api project list
+    [ "$status" -eq 0 ]
+    jq -e '[.results[].data.name] == ["api"]' <<<"$output"
+    run "$META_BIN" --include api project list
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"api-legacy"* ]]
+    for value in core-lib libs/core ./libs/core/; do
+        run "$META_BIN" --json --include "$value" project list
+        [ "$status" -eq 0 ]
+        jq -e '[.results[] | {name: .data.name, path: .data.path}] == [{"name": "core-lib", "path": "libs/core"}]' <<<"$output"
+    done
+    run "$META_BIN" --json --include . project list
+    [ "$status" -eq 0 ]
+    jq -e '[.results[].data.name] == ["."]' <<<"$output"
+    run "$META_BIN" --json --include frontend --include api project list
+    [ "$status" -eq 0 ]
+    jq -e '[.results[].data.name] == ["api", "frontend"]' <<<"$output"
+}
+
+@test "project list --exclude removes named projects and keeps the root" {
+    filtered_config
+    run "$META_BIN" --json --exclude api-legacy project list
+    [ "$status" -eq 0 ]
+    jq -e '[.results[].data.name] == [".", "api", "backend", "core-lib", "frontend", "shared"]' <<<"$output"
+    run "$META_BIN" --json --exclude . project list
+    [ "$status" -eq 0 ]
+    jq -e '[.results[].data.name] == ["api", "api-legacy", "backend", "core-lib", "frontend", "shared"]' <<<"$output"
+    run "$META_BIN" --exclude . project list
+    [ "$status" -eq 0 ]
+    [[ "$output" != *". ("* ]]
+}
+
+@test "project list combines tag, include and exclude" {
+    filtered_config
+    run "$META_BIN" --json --tag api --exclude shared project list
+    [ "$status" -eq 0 ]
+    jq -e '[.results[].data.name] == ["api", "backend"]' <<<"$output"
+    run "$META_BIN" --json --include . --tag ui project list
+    [ "$status" -eq 0 ]
+    jq -e '[.results[].data.name] == [".", "frontend"]' <<<"$output"
+    run "$META_BIN" --json --include frontend --tag api --exclude backend project list
+    [ "$status" -eq 0 ]
+    jq -e '[.results[].data.name] == ["api", "frontend", "shared"]' <<<"$output"
+    run "$META_BIN" --json --include . --tag ui --exclude . project list
+    [ "$status" -eq 0 ]
+    jq -e '[.results[].data.name] == ["frontend"]' <<<"$output"
+}
+
+@test "project list errors on unknown tags and projects listing known values" {
+    filtered_config
+    run "$META_BIN" --tag nosuch project list
     [ "$status" -ne 0 ]
-    [[ "$output" == *"meta project list finds its repos itself"*"it does not take --include/--exclude/--tag"* ]]
-    for flag in --include --exclude; do
-        for command in list ls; do
-            run "$META_BIN" "$flag" frontend project "$command" --recursive --json
-            [ "$status" -ne 0 ]
-            [[ "$output" == *"meta project $command"*"it does not take --include/--exclude/--tag"* ]]
-            # after the subcommand too, and in --flag=value form: not one
-            # of its arguments
-            short="${flag:1:2}"
-            for trailing in "$flag frontend" "$flag=frontend" "${short}frontend"; do
-                run "$META_BIN" project "$command" $trailing --json
-                [ "$status" -ne 0 ]
-                [[ "$output" == *"unexpected argument"* ]]
-            done
-        done
+    [[ "$output" == *"--tag 'nosuch' is no project's tag"*"the tags are api, backend, legacy, react, ui"* ]]
+    run "$META_BIN" --include nosuch project list
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"--include 'nosuch' names none of the repos"*"The repos here are ., api, api-legacy, backend, core-lib (libs/core), frontend, shared."* ]]
+    run "$META_BIN" --exclude nosuch project list
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"--exclude 'nosuch' names none of the repos"*"The repos here are"*"api-legacy"* ]]
+    run "$META_BIN" --include api --exclude api project list
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"leave no repo"* ]]
+    run --separate-stderr "$META_BIN" --json --tag nosuch project list
+    [ "$status" -ne 0 ]
+    jq -e '.success == false and (.error.message | contains("--tag \u0027nosuch\u0027 is no project\u0027s tag")) and (.error.message | contains("the tags are api, backend, legacy, react, ui"))' <<<"$output"
+}
+
+@test "project list --json keeps the project fields when filtered" {
+    filtered_config
+    run "$META_BIN" --json --tag api --exclude shared project list
+    [ "$status" -eq 0 ]
+    jq -e '.results | map(.project) == ["api", "backend"]' <<<"$output"
+    jq -e '[.results[].data | has("name") and has("path") and has("repo") and has("tags") and has("meta") and has("is_meta")] | all' <<<"$output"
+    jq -e '.results[0].data == {"name": "api", "path": "api", "repo": "git@github.com:org/api.git", "tags": ["api"], "meta": false, "is_meta": false}' <<<"$output"
+    jq -e '.results[1].data.tags == ["api", "backend"]' <<<"$output"
+    jq -e '[.results[].data | has("cwd")] | any | not' <<<"$output"
+}
+
+@test "project list filters nested projects with -r in tree and record order" {
+    filtered_config
+    mkdir -p "$TEST_DIR/frontend/frontend-lib"
+    cat > "$TEST_DIR/frontend/.meta.yaml" <<'EOF'
+{"projects": {"frontend-lib": {"repo": "git@github.com:org/frontend-lib.git", "tags": ["lib"]}}}
+EOF
+    run "$META_BIN" -r --json --tag lib project list
+    [ "$status" -eq 0 ]
+    jq -e '[.results[] | {project: .project, name: .data.name, path: .data.path}] == [{"project": "frontend/frontend-lib", "name": "frontend-lib", "path": "frontend/frontend-lib"}]' <<<"$output"
+    run "$META_BIN" -r --tag lib project list
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"frontend-lib"*"frontend/frontend-lib"* ]]
+    [[ "$output" != *". ("* && "$output" != *"frontend (git@"* ]]
+    run "$META_BIN" -r --json --tag ui project list
+    [ "$status" -eq 0 ]
+    jq -e '[.results[].data.name] == ["frontend"]' <<<"$output"
+    run "$META_BIN" -r --tag ui project list
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"frontend (git@github.com:org/frontend.git)"* ]]
+    [[ "$output" != *"frontend-lib"* ]]
+}
+
+@test "project dependents still refuses include, exclude and tag" {
+    filtered_config
+    for flag in --tag --include --exclude; do
+        value=frontend
+        [ "$flag" = --tag ] && value=ui
+        run "$META_BIN" "$flag" "$value" project dependents frontend
+        [ "$status" -ne 0 ]
+        [[ "$output" == *"meta project dependents finds its repos itself"*"it does not take --include/--exclude/--tag"* ]]
+        run "$META_BIN" project dependents frontend "$flag" "$value"
+        [ "$status" -eq 2 ]
+        [[ "$output" == *"unexpected argument"*"doesn't take it"* ]]
+    done
+}
+
+@test "meta options after project list get a tip with the line to run" {
+    filtered_config
+    for trailing in "--include frontend" "--include=frontend" "-ifrontend"; do
+        run "$META_BIN" project list $trailing
+        [ "$status" -eq 2 ]
+        [[ "$output" == *"unexpected argument"*"is an option of meta itself: it goes before the command"* ]]
     done
 }
 

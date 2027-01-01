@@ -367,11 +367,25 @@ impl Scope {
                 } else {
                     " --recursive adds the repos of nested meta repos."
                 };
+                let known = repos
+                    .iter()
+                    .map(|r| match r.candidate.name() {
+                        Some(name) if name != r.path => {
+                            format!("{} ({})", escape(name), escape(&r.path))
+                        }
+                        _ => escape(&r.path).into_owned(),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let known = match known.is_empty() {
+                    true => String::new(),
+                    false => format!(" The repos here are {known}."),
+                };
                 bail!(
                     "{flag} '{value}' names none of the repos this command runs in{read_from}. Use a \
                      repo's name from .meta.yaml or its path from the workspace root (`.` for the \
                      root; without -r or -A, from the nearest .meta.yaml), as `meta project list` \
-                     shows it; in a worktree set, the same, from the set's root.{hint}"
+                     shows it; in a worktree set, the same, from the set's root.{known}{hint}"
                 );
             }
             Ok(hits.iter().map(|r| r.id.as_path()).collect())

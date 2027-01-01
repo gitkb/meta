@@ -124,7 +124,7 @@ meta --tag backend --include . git status
 meta --tag backend --exclude legacy exec -- cargo test
 ```
 
-`--include` and `--tag` each add repos, and `--exclude` then removes some (see [Filtering](../README.md#filtering)). With `-r` or `-A`, a nested project is selected by its own tags, whatever its parent's, and by its path from the workspace root.
+`--include` and `--tag` each add repos, and `--exclude` then removes some (see [Filtering](../README.md#filtering)). With `-r` or `-A`, a nested project is selected by its own tags, whatever its parent's, and by its path from the workspace root. The same filters select the projects `meta project list` prints; the root has no tags, so add it with `--include .`.
 
 ---
 

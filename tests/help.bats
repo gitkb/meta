@@ -191,7 +191,7 @@ setup() {
 }
 
 @test "a command's help lists the meta options that apply there, read from their headings" {
-    for line in "exec --help" "git log --help" "help exec"; do
+    for line in "exec --help" "git log --help" "help exec" "project list --help"; do
         run "$META_BIN" $line
         [ "$status" -eq 0 ]
         [[ "$output" == *"Meta options (before \`"* ]]
@@ -201,7 +201,7 @@ setup() {
         [[ "$output" != *"--version"* ]]
     done
     # these find their repos, or act on a whole set: no filters
-    for line in "project list --help" "git worktree remove --help" "git worktree add --help" \
+    for line in "project dependents --help" "git worktree remove --help" "git worktree add --help" \
         "git worktree create --help"; do
         run "$META_BIN" $line
         [ "$status" -eq 0 ]
